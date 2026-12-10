@@ -1,0 +1,802 @@
+[
+  {
+    "id": "loc_001",
+    "city": "New York",
+    "country": "US",
+    "country_name": "United States",
+    "region": "North America",
+    "latitude": -47.17862,
+    "longitude": 136.89412,
+    "created_at": "2026-03-19T16:45:00.000Z"
+  },
+  {
+    "id": "loc_002",
+    "city": "Los Angeles",
+    "country": "US",
+    "country_name": "United States",
+    "region": "North America",
+    "latitude": -55.74387,
+    "longitude": 48.10966,
+    "created_at": "2026-01-21T02:59:00.000Z"
+  },
+  {
+    "id": "loc_003",
+    "city": "Chicago",
+    "country": "US",
+    "country_name": "United States",
+    "region": "North America",
+    "latitude": -8.50805,
+    "longitude": -55.81525,
+    "created_at": "2026-04-29T07:06:00.000Z"
+  },
+  {
+    "id": "loc_004",
+    "city": "Austin",
+    "country": "US",
+    "country_name": "United States",
+    "region": "North America",
+    "latitude": 10.92351,
+    "longitude": -128.78173,
+    "created_at": "2025-12-10T18:04:00.000Z"
+  },
+  {
+    "id": "loc_005",
+    "city": "Seattle",
+    "country": "US",
+    "country_name": "United States",
+    "region": "North America",
+    "latitude": 61.39017,
+    "longitude": 49.56548,
+    "created_at": "2026-06-24T10:27:00.000Z"
+  },
+  {
+    "id": "loc_006",
+    "city": "Miami",
+    "country": "US",
+    "country_name": "United States",
+    "region": "North America",
+    "latitude": -42.48126,
+    "longitude": 145.31813,
+    "created_at": "2026-02-27T04:12:00.000Z"
+  },
+  {
+    "id": "loc_007",
+    "city": "Boston",
+    "country": "US",
+    "country_name": "United States",
+    "region": "North America",
+    "latitude": -55.36218,
+    "longitude": 81.53473,
+    "created_at": "2026-04-06T17:27:00.000Z"
+  },
+  {
+    "id": "loc_008",
+    "city": "Denver",
+    "country": "US",
+    "country_name": "United States",
+    "region": "North America",
+    "latitude": -62.95943,
+    "longitude": 21.19678,
+    "created_at": "2026-03-11T01:57:00.000Z"
+  },
+  {
+    "id": "loc_009",
+    "city": "Atlanta",
+    "country": "US",
+    "country_name": "United States",
+    "region": "North America",
+    "latitude": 5.17111,
+    "longitude": -108.86574,
+    "created_at": "2026-02-10T11:17:00.000Z"
+  },
+  {
+    "id": "loc_010",
+    "city": "Portland",
+    "country": "US",
+    "country_name": "United States",
+    "region": "North America",
+    "latitude": -37.06239,
+    "longitude": -31.22289,
+    "created_at": "2026-01-06T02:21:00.000Z"
+  },
+  {
+    "id": "loc_011",
+    "city": "Toronto",
+    "country": "CA",
+    "country_name": "Canada",
+    "region": "North America",
+    "latitude": 37.69722,
+    "longitude": -88.51587,
+    "created_at": "2026-08-01T11:53:00.000Z"
+  },
+  {
+    "id": "loc_012",
+    "city": "Vancouver",
+    "country": "CA",
+    "country_name": "Canada",
+    "region": "North America",
+    "latitude": 41.36577,
+    "longitude": -77.14082,
+    "created_at": "2026-03-18T16:00:00.000Z"
+  },
+  {
+    "id": "loc_013",
+    "city": "Montreal",
+    "country": "CA",
+    "country_name": "Canada",
+    "region": "North America",
+    "latitude": 42.25118,
+    "longitude": -52.67885,
+    "created_at": "2026-05-15T13:04:00.000Z"
+  },
+  {
+    "id": "loc_014",
+    "city": "Calgary",
+    "country": "CA",
+    "country_name": "Canada",
+    "region": "North America",
+    "latitude": -56.35305,
+    "longitude": 116.04934,
+    "created_at": "2026-08-15T13:37:00.000Z"
+  },
+  {
+    "id": "loc_015",
+    "city": "Ottawa",
+    "country": "CA",
+    "country_name": "Canada",
+    "region": "North America",
+    "latitude": 39.33099,
+    "longitude": 82.32135,
+    "created_at": "2026-09-03T16:20:00.000Z"
+  },
+  {
+    "id": "loc_016",
+    "city": "Quebec City",
+    "country": "CA",
+    "country_name": "Canada",
+    "region": "North America",
+    "latitude": -13.11473,
+    "longitude": -62.51278,
+    "created_at": "2026-07-29T12:26:00.000Z"
+  },
+  {
+    "id": "loc_017",
+    "city": "London",
+    "country": "GB",
+    "country_name": "United Kingdom",
+    "region": "Europe",
+    "latitude": 40.56959,
+    "longitude": -129.98529,
+    "created_at": "2026-01-25T10:23:00.000Z"
+  },
+  {
+    "id": "loc_018",
+    "city": "Manchester",
+    "country": "GB",
+    "country_name": "United Kingdom",
+    "region": "Europe",
+    "latitude": 8.88109,
+    "longitude": 112.52468,
+    "created_at": "2026-05-21T12:45:00.000Z"
+  },
+  {
+    "id": "loc_019",
+    "city": "Birmingham",
+    "country": "GB",
+    "country_name": "United Kingdom",
+    "region": "Europe",
+    "latitude": 40.97635,
+    "longitude": -67.40371,
+    "created_at": "2026-08-18T06:04:00.000Z"
+  },
+  {
+    "id": "loc_020",
+    "city": "Bristol",
+    "country": "GB",
+    "country_name": "United Kingdom",
+    "region": "Europe",
+    "latitude": 73.38541,
+    "longitude": 38.64711,
+    "created_at": "2025-12-13T21:36:00.000Z"
+  },
+  {
+    "id": "loc_021",
+    "city": "Edinburgh",
+    "country": "GB",
+    "country_name": "United Kingdom",
+    "region": "Europe",
+    "latitude": 59.69875,
+    "longitude": 24.65288,
+    "created_at": "2026-02-02T02:24:00.000Z"
+  },
+  {
+    "id": "loc_022",
+    "city": "Glasgow",
+    "country": "GB",
+    "country_name": "United Kingdom",
+    "region": "Europe",
+    "latitude": -12.89204,
+    "longitude": -144.59193,
+    "created_at": "2026-04-25T07:12:00.000Z"
+  },
+  {
+    "id": "loc_023",
+    "city": "Mumbai",
+    "country": "IN",
+    "country_name": "India",
+    "region": "Asia",
+    "latitude": 15.76665,
+    "longitude": -30.49229,
+    "created_at": "2026-08-12T08:28:00.000Z"
+  },
+  {
+    "id": "loc_024",
+    "city": "Delhi",
+    "country": "IN",
+    "country_name": "India",
+    "region": "Asia",
+    "latitude": 64.48271,
+    "longitude": -60.27748,
+    "created_at": "2026-01-18T09:42:00.000Z"
+  },
+  {
+    "id": "loc_025",
+    "city": "Bengaluru",
+    "country": "IN",
+    "country_name": "India",
+    "region": "Asia",
+    "latitude": 62.13705,
+    "longitude": 38.28824,
+    "created_at": "2026-08-24T12:55:00.000Z"
+  },
+  {
+    "id": "loc_026",
+    "city": "Hyderabad",
+    "country": "IN",
+    "country_name": "India",
+    "region": "Asia",
+    "latitude": -36.24748,
+    "longitude": -78.71818,
+    "created_at": "2026-05-02T16:27:00.000Z"
+  },
+  {
+    "id": "loc_027",
+    "city": "Chennai",
+    "country": "IN",
+    "country_name": "India",
+    "region": "Asia",
+    "latitude": 4.30644,
+    "longitude": 59.69313,
+    "created_at": "2025-12-30T19:55:00.000Z"
+  },
+  {
+    "id": "loc_028",
+    "city": "Pune",
+    "country": "IN",
+    "country_name": "India",
+    "region": "Asia",
+    "latitude": 32.2125,
+    "longitude": 74.86544,
+    "created_at": "2026-03-27T18:43:00.000Z"
+  },
+  {
+    "id": "loc_029",
+    "city": "Kolkata",
+    "country": "IN",
+    "country_name": "India",
+    "region": "Asia",
+    "latitude": -62.44926,
+    "longitude": -84.47575,
+    "created_at": "2026-01-03T13:17:00.000Z"
+  },
+  {
+    "id": "loc_030",
+    "city": "Ahmedabad",
+    "country": "IN",
+    "country_name": "India",
+    "region": "Asia",
+    "latitude": -36.80255,
+    "longitude": 85.67959,
+    "created_at": "2026-08-02T11:47:00.000Z"
+  },
+  {
+    "id": "loc_031",
+    "city": "Sydney",
+    "country": "AU",
+    "country_name": "Australia",
+    "region": "Oceania",
+    "latitude": -41.76034,
+    "longitude": -62.89164,
+    "created_at": "2026-07-15T11:55:00.000Z"
+  },
+  {
+    "id": "loc_032",
+    "city": "Melbourne",
+    "country": "AU",
+    "country_name": "Australia",
+    "region": "Oceania",
+    "latitude": 36.36362,
+    "longitude": -30.69737,
+    "created_at": "2026-09-16T02:15:00.000Z"
+  },
+  {
+    "id": "loc_033",
+    "city": "Brisbane",
+    "country": "AU",
+    "country_name": "Australia",
+    "region": "Oceania",
+    "latitude": -61.59734,
+    "longitude": -135.48987,
+    "created_at": "2026-04-24T11:04:00.000Z"
+  },
+  {
+    "id": "loc_034",
+    "city": "Perth",
+    "country": "AU",
+    "country_name": "Australia",
+    "region": "Oceania",
+    "latitude": -50.25121,
+    "longitude": -21.89044,
+    "created_at": "2026-04-13T06:07:00.000Z"
+  },
+  {
+    "id": "loc_035",
+    "city": "Adelaide",
+    "country": "AU",
+    "country_name": "Australia",
+    "region": "Oceania",
+    "latitude": -12.45186,
+    "longitude": 7.68459,
+    "created_at": "2025-12-12T03:10:00.000Z"
+  },
+  {
+    "id": "loc_036",
+    "city": "Berlin",
+    "country": "DE",
+    "country_name": "Germany",
+    "region": "Europe",
+    "latitude": -29.25323,
+    "longitude": -90.06502,
+    "created_at": "2026-04-29T00:07:00.000Z"
+  },
+  {
+    "id": "loc_037",
+    "city": "Munich",
+    "country": "DE",
+    "country_name": "Germany",
+    "region": "Europe",
+    "latitude": -19.59495,
+    "longitude": -149.81819,
+    "created_at": "2025-12-05T13:56:00.000Z"
+  },
+  {
+    "id": "loc_038",
+    "city": "Hamburg",
+    "country": "DE",
+    "country_name": "Germany",
+    "region": "Europe",
+    "latitude": -42.74619,
+    "longitude": -129.03565,
+    "created_at": "2026-02-03T12:50:00.000Z"
+  },
+  {
+    "id": "loc_039",
+    "city": "Cologne",
+    "country": "DE",
+    "country_name": "Germany",
+    "region": "Europe",
+    "latitude": -27.48175,
+    "longitude": -94.54989,
+    "created_at": "2026-05-18T06:21:00.000Z"
+  },
+  {
+    "id": "loc_040",
+    "city": "Frankfurt",
+    "country": "DE",
+    "country_name": "Germany",
+    "region": "Europe",
+    "latitude": -36.41613,
+    "longitude": -97.83269,
+    "created_at": "2026-02-12T06:26:00.000Z"
+  },
+  {
+    "id": "loc_041",
+    "city": "Paris",
+    "country": "FR",
+    "country_name": "France",
+    "region": "Europe",
+    "latitude": -63.76579,
+    "longitude": -33.06346,
+    "created_at": "2026-08-31T17:47:00.000Z"
+  },
+  {
+    "id": "loc_042",
+    "city": "Lyon",
+    "country": "FR",
+    "country_name": "France",
+    "region": "Europe",
+    "latitude": 52.05878,
+    "longitude": -24.24481,
+    "created_at": "2026-04-08T19:51:00.000Z"
+  },
+  {
+    "id": "loc_043",
+    "city": "Marseille",
+    "country": "FR",
+    "country_name": "France",
+    "region": "Europe",
+    "latitude": 56.31284,
+    "longitude": 129.80457,
+    "created_at": "2026-05-29T08:40:00.000Z"
+  },
+  {
+    "id": "loc_044",
+    "city": "Toulouse",
+    "country": "FR",
+    "country_name": "France",
+    "region": "Europe",
+    "latitude": 74.20609,
+    "longitude": -126.09378,
+    "created_at": "2026-08-27T18:47:00.000Z"
+  },
+  {
+    "id": "loc_045",
+    "city": "Nice",
+    "country": "FR",
+    "country_name": "France",
+    "region": "Europe",
+    "latitude": 5.94429,
+    "longitude": 97.9285,
+    "created_at": "2026-08-13T20:18:00.000Z"
+  },
+  {
+    "id": "loc_046",
+    "city": "São Paulo",
+    "country": "BR",
+    "country_name": "Brazil",
+    "region": "South America",
+    "latitude": 8.9941,
+    "longitude": -4.89231,
+    "created_at": "2026-01-24T02:05:00.000Z"
+  },
+  {
+    "id": "loc_047",
+    "city": "Rio de Janeiro",
+    "country": "BR",
+    "country_name": "Brazil",
+    "region": "South America",
+    "latitude": 69.08626,
+    "longitude": -131.36705,
+    "created_at": "2026-05-30T06:38:00.000Z"
+  },
+  {
+    "id": "loc_048",
+    "city": "Brasília",
+    "country": "BR",
+    "country_name": "Brazil",
+    "region": "South America",
+    "latitude": 23.24792,
+    "longitude": 62.6633,
+    "created_at": "2026-08-08T22:44:00.000Z"
+  },
+  {
+    "id": "loc_049",
+    "city": "Curitiba",
+    "country": "BR",
+    "country_name": "Brazil",
+    "region": "South America",
+    "latitude": 2.51781,
+    "longitude": 103.17304,
+    "created_at": "2026-07-21T04:24:00.000Z"
+  },
+  {
+    "id": "loc_050",
+    "city": "Tokyo",
+    "country": "JP",
+    "country_name": "Japan",
+    "region": "Asia",
+    "latitude": 15.07424,
+    "longitude": -146.04301,
+    "created_at": "2026-02-23T09:09:00.000Z"
+  },
+  {
+    "id": "loc_051",
+    "city": "Osaka",
+    "country": "JP",
+    "country_name": "Japan",
+    "region": "Asia",
+    "latitude": 29.57983,
+    "longitude": 86.9469,
+    "created_at": "2026-03-31T09:25:00.000Z"
+  },
+  {
+    "id": "loc_052",
+    "city": "Kyoto",
+    "country": "JP",
+    "country_name": "Japan",
+    "region": "Asia",
+    "latitude": 8.52486,
+    "longitude": -3.29856,
+    "created_at": "2026-09-09T22:33:00.000Z"
+  },
+  {
+    "id": "loc_053",
+    "city": "Yokohama",
+    "country": "JP",
+    "country_name": "Japan",
+    "region": "Asia",
+    "latitude": 65.99046,
+    "longitude": 53.64708,
+    "created_at": "2026-01-01T19:18:00.000Z"
+  },
+  {
+    "id": "loc_054",
+    "city": "Sapporo",
+    "country": "JP",
+    "country_name": "Japan",
+    "region": "Asia",
+    "latitude": -29.4,
+    "longitude": -91.62051,
+    "created_at": "2026-09-29T00:07:00.000Z"
+  },
+  {
+    "id": "loc_055",
+    "city": "Singapore",
+    "country": "SG",
+    "country_name": "Singapore",
+    "region": "Asia",
+    "latitude": -14.86474,
+    "longitude": 35.74101,
+    "created_at": "2026-07-12T17:54:00.000Z"
+  },
+  {
+    "id": "loc_056",
+    "city": "Johannesburg",
+    "country": "ZA",
+    "country_name": "South Africa",
+    "region": "Africa",
+    "latitude": 53.78223,
+    "longitude": -43.83852,
+    "created_at": "2026-03-29T19:15:00.000Z"
+  },
+  {
+    "id": "loc_057",
+    "city": "Cape Town",
+    "country": "ZA",
+    "country_name": "South Africa",
+    "region": "Africa",
+    "latitude": 34.58755,
+    "longitude": 103.57298,
+    "created_at": "2026-08-01T21:07:00.000Z"
+  },
+  {
+    "id": "loc_058",
+    "city": "Durban",
+    "country": "ZA",
+    "country_name": "South Africa",
+    "region": "Africa",
+    "latitude": 32.35072,
+    "longitude": -94.50111,
+    "created_at": "2026-02-10T10:28:00.000Z"
+  },
+  {
+    "id": "loc_059",
+    "city": "Pretoria",
+    "country": "ZA",
+    "country_name": "South Africa",
+    "region": "Africa",
+    "latitude": 6.06353,
+    "longitude": 10.75126,
+    "created_at": "2026-01-29T00:14:00.000Z"
+  },
+  {
+    "id": "loc_060",
+    "city": "Mexico City",
+    "country": "MX",
+    "country_name": "Mexico",
+    "region": "North America",
+    "latitude": -7.49751,
+    "longitude": -124.89305,
+    "created_at": "2025-12-18T09:00:00.000Z"
+  },
+  {
+    "id": "loc_061",
+    "city": "Guadalajara",
+    "country": "MX",
+    "country_name": "Mexico",
+    "region": "North America",
+    "latitude": 56.30968,
+    "longitude": -31.92639,
+    "created_at": "2026-08-12T03:12:00.000Z"
+  },
+  {
+    "id": "loc_062",
+    "city": "Monterrey",
+    "country": "MX",
+    "country_name": "Mexico",
+    "region": "North America",
+    "latitude": 38.5537,
+    "longitude": -57.0961,
+    "created_at": "2026-07-25T08:37:00.000Z"
+  },
+  {
+    "id": "loc_063",
+    "city": "Puebla",
+    "country": "MX",
+    "country_name": "Mexico",
+    "region": "North America",
+    "latitude": 65.30678,
+    "longitude": -134.19651,
+    "created_at": "2026-05-21T02:20:00.000Z"
+  },
+  {
+    "id": "loc_064",
+    "city": "Singapore East",
+    "country": "SG",
+    "country_name": "Singapore",
+    "region": "Asia",
+    "latitude": -16.04125,
+    "longitude": 20.42413,
+    "created_at": "2026-03-18T18:38:00.000Z"
+  },
+  {
+    "id": "loc_065",
+    "city": "Brisbane Metro",
+    "country": "AU",
+    "country_name": "Australia",
+    "region": "Oceania",
+    "latitude": 19.40521,
+    "longitude": 148.38596,
+    "created_at": "2026-08-21T05:43:00.000Z"
+  },
+  {
+    "id": "loc_066",
+    "city": "Puebla East",
+    "country": "MX",
+    "country_name": "Mexico",
+    "region": "North America",
+    "latitude": -29.68144,
+    "longitude": -148.98483,
+    "created_at": "2026-08-04T11:45:00.000Z"
+  },
+  {
+    "id": "loc_067",
+    "city": "Toulouse Metro",
+    "country": "FR",
+    "country_name": "France",
+    "region": "Europe",
+    "latitude": -10.66937,
+    "longitude": -39.56091,
+    "created_at": "2026-03-06T19:01:00.000Z"
+  },
+  {
+    "id": "loc_068",
+    "city": "Calgary East",
+    "country": "CA",
+    "country_name": "Canada",
+    "region": "North America",
+    "latitude": -46.29819,
+    "longitude": 58.51526,
+    "created_at": "2026-08-02T16:48:00.000Z"
+  },
+  {
+    "id": "loc_069",
+    "city": "Sapporo Metro",
+    "country": "JP",
+    "country_name": "Japan",
+    "region": "Asia",
+    "latitude": 35.16683,
+    "longitude": -78.17916,
+    "created_at": "2026-02-06T22:03:00.000Z"
+  },
+  {
+    "id": "loc_070",
+    "city": "Ahmedabad East",
+    "country": "IN",
+    "country_name": "India",
+    "region": "Asia",
+    "latitude": -0.77612,
+    "longitude": 96.83898,
+    "created_at": "2026-07-15T10:36:00.000Z"
+  },
+  {
+    "id": "loc_071",
+    "city": "Durban Metro",
+    "country": "ZA",
+    "country_name": "South Africa",
+    "region": "Africa",
+    "latitude": -18.8155,
+    "longitude": -103.49441,
+    "created_at": "2026-06-08T03:21:00.000Z"
+  },
+  {
+    "id": "loc_072",
+    "city": "Cologne East",
+    "country": "DE",
+    "country_name": "Germany",
+    "region": "Europe",
+    "latitude": 25.66831,
+    "longitude": 95.72205,
+    "created_at": "2026-05-28T23:07:00.000Z"
+  },
+  {
+    "id": "loc_073",
+    "city": "Boston Metro",
+    "country": "US",
+    "country_name": "United States",
+    "region": "North America",
+    "latitude": 41.48996,
+    "longitude": 88.65624,
+    "created_at": "2026-05-10T03:15:00.000Z"
+  },
+  {
+    "id": "loc_074",
+    "city": "Curitiba East",
+    "country": "BR",
+    "country_name": "Brazil",
+    "region": "South America",
+    "latitude": -34.25624,
+    "longitude": -117.45489,
+    "created_at": "2025-12-23T03:44:00.000Z"
+  },
+  {
+    "id": "loc_075",
+    "city": "London Metro",
+    "country": "GB",
+    "country_name": "United Kingdom",
+    "region": "Europe",
+    "latitude": 11.66733,
+    "longitude": 73.39958,
+    "created_at": "2026-01-26T04:31:00.000Z"
+  },
+  {
+    "id": "loc_076",
+    "city": "Singapore East",
+    "country": "SG",
+    "country_name": "Singapore",
+    "region": "Asia",
+    "latitude": -11.9025,
+    "longitude": -146.58272,
+    "created_at": "2026-07-11T23:10:00.000Z"
+  },
+  {
+    "id": "loc_077",
+    "city": "Perth Metro",
+    "country": "AU",
+    "country_name": "Australia",
+    "region": "Oceania",
+    "latitude": -9.36973,
+    "longitude": -56.84832,
+    "created_at": "2026-05-26T21:13:00.000Z"
+  },
+  {
+    "id": "loc_078",
+    "city": "Puebla East",
+    "country": "MX",
+    "country_name": "Mexico",
+    "region": "North America",
+    "latitude": -11.79837,
+    "longitude": -112.69357,
+    "created_at": "2026-08-21T03:17:00.000Z"
+  },
+  {
+    "id": "loc_079",
+    "city": "Nice Metro",
+    "country": "FR",
+    "country_name": "France",
+    "region": "Europe",
+    "latitude": 49.5364,
+    "longitude": 66.64946,
+    "created_at": "2026-07-08T22:26:00.000Z"
+  },
+  {
+    "id": "loc_080",
+    "city": "Calgary East",
+    "country": "CA",
+    "country_name": "Canada",
+    "region": "North America",
+    "latitude": 70.44406,
+    "longitude": 13.70178,
+    "created_at": "2026-09-11T18:08:00.000Z"
+  }
+]

@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Social Sync — Digital Intelligence</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui'], display: ['Manrope', 'Inter', 'sans-serif'] }, boxShadow: { neon: '0 0 36px rgba(139,92,246,.3)' } } } }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    html { background:#020617; } body { min-height:100vh; background:#020617; color:#e2e8f0; }
+    .mesh { background-image: radial-gradient(circle at 15% 15%, rgba(79,70,229,.22), transparent 28%), radial-gradient(circle at 85% 20%, rgba(168,85,247,.17), transparent 25%), radial-gradient(circle at 55% 85%, rgba(14,165,233,.10), transparent 30%); }
+    .glass { background:rgba(15,23,42,.58); border:1px solid rgba(255,255,255,.10); backdrop-filter:blur(18px); box-shadow:inset 0 1px rgba(255,255,255,.035); }
+    .glow-border { position:relative; overflow:hidden; }
+    .glow-border::before { content:""; position:absolute; inset:0; padding:1px; border-radius:inherit; background:linear-gradient(135deg,rgba(129,140,248,.65),transparent 43%,rgba(192,132,252,.4)); -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor; pointer-events:none; }
+    .dot-grid { background-image:radial-gradient(rgba(255,255,255,.14) .7px,transparent .7px); background-size:20px 20px; }
+    .nav-item { transition:.2s ease; } .nav-item.active,.nav-item:hover { background:rgba(129,140,248,.16); color:#fff; border-color:rgba(129,140,248,.36); }
+    .view { display:none; animation:reveal .38s ease both; } .view.active { display:block; }
+    @keyframes reveal { from {opacity:0;transform:translateY(9px)} to {opacity:1;transform:translateY(0)} }
+    .entry-hide { opacity:0; transform:scale(1.015); pointer-events:none; }
+    .app-show { opacity:1!important; pointer-events:auto!important; }
+    .progress-fill { background:linear-gradient(90deg,#818cf8,#c084fc); }
+    canvas { max-height:300px; }
+    .risk-track { background:rgba(255,255,255,.07); }
+    .risk-fill { background:linear-gradient(90deg,#f59e0b,#f43f5e); }
+  </style>
+</head>
+<body class="mesh font-sans antialiased">
+  <!-- Entry state -->
+  <section id="entry" class="fixed inset-0 z-50 grid min-h-screen place-items-center overflow-y-auto bg-slate-950 px-5 py-10 transition duration-700 ease-out">
+    <div class="pointer-events-none absolute inset-0 dot-grid opacity-30"></div>
+    <div class="relative mx-auto grid w-full max-w-6xl items-center gap-12 lg:grid-cols-[1.05fr_.95fr]">
+      <div class="text-center lg:text-left">
+        <div class="mb-6 inline-flex items-center gap-2 rounded-full border border-indigo-400/25 bg-indigo-400/10 px-4 py-2 text-xs font-semibold tracking-[.15em] text-indigo-200"><span class="h-2 w-2 animate-pulse rounded-full bg-emerald-400"></span> LIVE INTELLIGENCE LAYER</div>
+        <h1 class="font-display text-5xl font-extrabold tracking-tight text-white sm:text-7xl">Social <span class="bg-gradient-to-r from-indigo-300 via-violet-400 to-purple-400 bg-clip-text text-transparent">Sync</span></h1>
+        <p class="mt-6 font-display text-3xl font-extrabold leading-tight text-white sm:text-4xl">See what the world is <span class="italic text-cyan-300">talking about.</span></p>
+        <div class="mt-5 max-w-2xl rounded-2xl border border-cyan-400/15 bg-cyan-400/[.035] px-5 py-4 text-left">
+          <div class="flex items-start gap-3">
+            <i data-lucide="shield-check" class="mt-0.5 h-5 w-5 shrink-0 text-cyan-300"></i>
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-cyan-200">Social &amp; Threat Intelligence</p>
+              <p class="mt-1 text-sm leading-6 text-slate-300">
+                Track platform trends, audience sentiment, engagement signals, and emerging cyber threats across YouTube, X, Reddit, and Instagram from a live SQLite database.
+              </p>
+            </div>
+          </div>
+        </div>
+        <p class="mt-4 font-display text-2xl font-bold leading-tight text-slate-200 sm:text-3xl">One Rhythm. Every Platform.<br>Sync Your Digital Universe.</p>
+        <p class="mx-auto mt-5 max-w-xl text-base leading-7 text-slate-400 lg:mx-0">SocialSight Engine analyses social posts, tracks platform behavior, and forecasts rising trends—turning live database signals into clear insights.</p>
+        <button id="startBtn" class="mt-9 inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-600 px-6 py-4 font-bold text-white shadow-neon transition hover:-translate-y-1 hover:shadow-[0_0_48px_rgba(139,92,246,.52)]">Get Started <i data-lucide="arrow-right" class="h-5 w-5"></i></button>
+      </div>
+      <div class="glass glow-border mx-auto w-full max-w-md rounded-3xl p-5 shadow-2xl">
+        <div class="mb-5 flex items-center justify-between"><div><p class="text-xs font-bold uppercase tracking-[.18em] text-indigo-300">Signal canvas</p><p class="mt-1 text-lg font-bold text-white">Global Data Visualizations</p></div><div class="rounded-xl border border-violet-400/25 bg-violet-500/10 p-3 text-violet-300"><i data-lucide="orbit" class="h-6 w-6"></i></div></div>
+        <div class="relative h-72 overflow-hidden rounded-2xl border border-white/10 bg-slate-950/65 p-5">
+          <div class="absolute inset-0 dot-grid opacity-25"></div><div class="absolute left-[18%] top-[20%] h-28 w-28 rounded-full border border-indigo-400/40 bg-indigo-400/10 shadow-[0_0_50px_rgba(99,102,241,.35)]"></div><div class="absolute right-[14%] top-[29%] h-16 w-16 rounded-full border border-purple-300/40 bg-purple-400/10"></div><div class="absolute bottom-[18%] left-[40%] h-20 w-20 rounded-full border border-cyan-300/35 bg-cyan-400/10"></div>
+          <svg class="absolute inset-0 h-full w-full" viewBox="0 0 400 270" fill="none"><path d="M95 90 C175 45 237 80 305 110 M95 90 C140 165 180 190 205 205 M305 110 C270 160 245 180 205 205" stroke="url(#g)" stroke-width="1.5" stroke-dasharray="5 7"/><defs><linearGradient id="g"><stop stop-color="#818cf8"/><stop offset="1" stop-color="#c084fc"/></linearGradient></defs></svg>
+          <div class="absolute bottom-5 left-5 rounded-lg border border-white/10 bg-slate-900/80 px-3 py-2 text-[10px] font-bold tracking-wider text-slate-300">GLOBAL SIGNAL MAP</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- App state -->
+  <main id="app" class="pointer-events-none min-h-screen opacity-0 transition duration-700 ease-out">
+    <div class="mx-auto flex min-h-screen max-w-[1600px] flex-col lg:flex-row">
+      <aside class="glass z-10 w-full border-x-0 border-t-0 p-5 lg:sticky lg:top-0 lg:h-screen lg:w-72 lg:border-b-0 lg:border-l-0">
+        <div class="flex items-center justify-between lg:block"><div class="flex items-center gap-3"><div class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-indigo-400 to-purple-600 font-display font-extrabold text-white">S</div><div><p class="font-display font-extrabold text-white">Social Sync</p><p class="text-[10px] font-bold tracking-widest text-indigo-300">INTELLIGENCE OS</p></div></div><span class="rounded-full bg-emerald-400/10 px-2 py-1 text-[10px] font-bold text-emerald-300 lg:hidden">LIVE</span></div>
+        <nav class="mt-6 flex gap-2 overflow-x-auto lg:flex-col" aria-label="Dashboard navigation">
+          <button data-view="overview" class="nav-item active flex shrink-0 items-center gap-3 rounded-xl border border-transparent px-4 py-3 text-sm font-semibold text-slate-400"><i data-lucide="layout-dashboard" class="h-4 w-4"></i>Overview</button>
+          <button data-view="apps" class="nav-item flex shrink-0 items-center gap-3 rounded-xl border border-transparent px-4 py-3 text-sm font-semibold text-slate-400"><i data-lucide="app-window" class="h-4 w-4"></i>Individual Apps</button>
+          <button data-view="threats" class="nav-item flex shrink-0 items-center gap-3 rounded-xl border border-transparent px-4 py-3 text-sm font-semibold text-slate-400"><i data-lucide="shield-alert" class="h-4 w-4 text-rose-300"></i>Threat Analysis</button>
+        </nav>
+        <div class="mt-6 space-y-4 rounded-2xl border border-white/10 bg-white/[.035] p-4">
+          <div>
+            <label for="application" class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400"><i data-lucide="layers-3" class="h-3.5 w-3.5 text-indigo-300"></i>Analytics scope</label>
+            <select id="application" class="mt-3 w-full cursor-pointer rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm font-semibold text-slate-200 outline-none focus:border-violet-400"></select>
+          </div>
+          <div class="border-t border-white/10 pt-4">
+            <label for="audience" class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400"><i data-lucide="sparkles" class="h-3.5 w-3.5 text-violet-300"></i>Target audience</label>
+            <select id="audience" class="mt-3 w-full cursor-pointer rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm font-semibold text-slate-200 outline-none focus:border-violet-400"></select>
+          </div>
+        </div>
+        <div class="mt-5 hidden rounded-2xl border border-indigo-400/20 bg-indigo-500/10 p-4 lg:block"><p class="text-xs font-bold text-indigo-200">Database status</p><p id="dataFreshnessText" class="mt-1 text-sm text-slate-400">Connecting to database…</p><div class="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-800"><div class="h-full w-[88%] rounded-full bg-gradient-to-r from-indigo-400 to-violet-400"></div></div></div>
+      </aside>
+      <div class="flex-1 p-5 sm:p-8 lg:p-10">
+        <header class="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-[.18em] text-indigo-300">SocialSight Engine · live dashboard</p>
+            <h2 id="pageTitle" class="mt-2 font-display text-3xl font-extrabold tracking-tight text-white">Worldwide Intelligence</h2>
+            <p id="pageSubtitle" class="mt-2 text-sm text-slate-400">Loading database insights…</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <div class="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-300"><span class="h-2 w-2 animate-pulse rounded-full bg-emerald-400"></span><span id="liveStatus">Syncing…</span></div>
+          </div>
+        </header>
+
+        <section class="mb-7 grid gap-3 sm:grid-cols-3">
+          <div class="glass glow-border rounded-2xl p-4"><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Posts checked</p><p id="kpiPoints" class="mt-2 text-2xl font-extrabold text-white">—</p></div>
+          <div class="glass rounded-2xl p-4"><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Active trends</p><p id="kpiTrends" class="mt-2 text-2xl font-extrabold text-white">—</p></div>
+          <div class="glass rounded-2xl p-4"><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Trend confidence</p><p id="kpiConfidence" class="mt-2 text-2xl font-extrabold text-white">—</p></div>
+        </section>
+
+        <div id="overview" class="view active">
+          <section class="grid gap-5 xl:grid-cols-2">
+            <div class="glass glow-border rounded-2xl p-5">
+              <div class="mb-4 flex items-center justify-between"><div><h3 id="popularityTitle" class="font-bold text-white">Engagement Mix</h3><p id="popularitySubtitle" class="text-xs text-slate-400">App Market Share (Pie)</p></div><i data-lucide="pie-chart" class="text-violet-300"></i></div>
+              <canvas id="popularityChart"></canvas>
+            </div>
+            <div class="glass glow-border rounded-2xl p-5">
+              <div class="mb-4 flex items-center justify-between"><div><h3 id="categoryTitle" class="font-bold text-white">Category Demand</h3><p class="text-xs text-slate-400">Category Engagement (Bar)</p></div><i data-lucide="bar-chart-3" class="text-indigo-300"></i></div>
+              <canvas id="categoryChart"></canvas>
+            </div>
+          </section>
+
+          <section class="mt-5 grid gap-5 xl:grid-cols-[1.25fr_.75fr]">
+            <div class="glass glow-border rounded-2xl p-5">
+              <div class="mb-4"><h3 id="compareTitle" class="font-bold text-white">Engagement Breakdown</h3><p class="text-xs text-slate-400">Likes &amp; shares compared with comments</p></div>
+              <canvas id="compareChart"></canvas>
+            </div>
+            <div class="glass rounded-2xl p-5">
+              <h3 class="font-bold text-white">Database highlights</h3>
+              <div id="quickInsights" class="mt-4 space-y-3"></div>
+            </div>
+          </section>
+
+          <section class="mt-5 grid gap-5 xl:grid-cols-[.9fr_1.1fr]">
+            <div class="glass rounded-2xl p-5">
+              <h3 class="font-bold text-white">Trending Category Matrix</h3>
+              <p class="mt-1 text-xs text-slate-400">Ranked by database post engagement</p>
+              <div id="categoryBars" class="mt-5 space-y-4"></div>
+            </div>
+            <div class="glass glow-border rounded-2xl p-5">
+              <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div><h3 class="font-bold text-white">What might grow next?</h3><p class="mt-1 text-xs text-slate-400">Forecasts and suggestions from the database.</p></div>
+                <div class="rounded-xl border border-violet-400/30 bg-violet-400/10 px-3 py-2 text-xs font-bold text-violet-200"><span id="audienceLabel">Loading</span></div>
+              </div>
+              <div id="predictionTiles" class="mt-5 grid gap-3 sm:grid-cols-3"></div>
+              <div class="mt-5 border-t border-white/10 pt-4">
+                <p class="text-xs font-bold uppercase tracking-wider text-indigo-300">Database recommendation</p>
+                <p id="suggestionText" class="mt-2 text-sm leading-6 text-slate-300"></p>
+                <div id="audiencePlan" class="mt-3 grid gap-2 sm:grid-cols-3"></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="mt-5 glass rounded-2xl p-5">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div class="flex items-center gap-2">
+                <i data-lucide="shield-alert" class="h-5 w-5 text-rose-300"></i>
+                <h3 class="font-bold text-white">Threat Snapshot</h3>
+              </div>
+              <span id="ovThreatRiskLevel" class="rounded-full border border-rose-400/20 bg-rose-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-rose-300">—</span>
+            </div>
+            <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div class="rounded-xl border border-rose-400/15 bg-rose-400/[.05] p-3">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">High-risk clusters</p>
+                <p id="ovHighRiskClusters" class="mt-2 text-2xl font-extrabold text-rose-300">—</p>
+              </div>
+              <div class="rounded-xl border border-orange-400/15 bg-orange-400/[.05] p-3">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Phishing signals</p>
+                <p id="ovPhishingSignals" class="mt-2 text-2xl font-extrabold text-orange-300">—</p>
+              </div>
+              <div class="rounded-xl border border-amber-400/15 bg-amber-400/[.05] p-3">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Bot &amp; spam activity</p>
+                <p id="ovBotCoordination" class="mt-2 text-2xl font-extrabold text-amber-300">—</p>
+              </div>
+              <div class="rounded-xl border border-white/10 bg-white/[.035] p-3">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Threat score</p>
+                <p class="mt-2 text-2xl font-extrabold text-white"><span id="ovThreatScore">—</span><span class="text-xs font-semibold text-slate-500"> / 100</span></p>
+              </div>
+            </div>
+            <div id="ovPrioritySignals" class="mt-4 grid gap-2 sm:grid-cols-2"></div>
+          </section>
+        </div>
+
+        <div id="apps" class="view">
+          <div class="mb-6 rounded-2xl border border-violet-400/20 bg-violet-500/10 p-5">
+            <h3 class="font-display text-xl font-extrabold text-white">Individual App Deep-Dives</h3>
+            <p class="mt-1 text-sm text-slate-400">Database metrics and predictive trajectories across YouTube, X, Reddit, and Instagram.</p>
+          </div>
+          <div id="appCards" class="grid gap-5 md:grid-cols-2"></div>
+          <div class="glass glow-border mt-5 rounded-2xl p-5">
+            <h3 class="font-bold text-white">Predictive Trend Forecasting Engine</h3>
+            <p class="mt-1 text-xs text-slate-400">Projected momentum across priority topics</p>
+            <canvas id="forecastChart" class="mt-4"></canvas>
+          </div>
+        </div>
+
+        <div id="threats" class="view">
+          <div class="mb-6 rounded-2xl border border-rose-400/20 bg-gradient-to-r from-rose-500/10 via-purple-500/10 to-transparent p-5">
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-[.16em] text-rose-300">Threat Intelligence</p>
+                <p class="mt-1 font-display text-xl font-extrabold text-white sm:text-2xl">Threat Analysis</p>
+                <p class="mt-2 max-w-2xl text-xs leading-5 text-slate-400">Filter threat signals from the database by platform, threat category, and geographic region.</p>
+              </div>
+              <div class="flex flex-col gap-2 sm:flex-row">
+                <select id="threatApp" class="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-xs font-semibold text-slate-200 outline-none"></select>
+                <select id="threatCategory" class="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-xs font-semibold text-slate-200 outline-none"></select>
+              </div>
+            </div>
+          </div>
+
+          <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <article class="glass rounded-2xl p-5"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Threats</p><p id="overallThreats" class="mt-3 text-3xl font-black text-white">—</p><p id="threatDeltaText" class="mt-2 text-xs text-rose-300">—</p></article>
+            <article class="glass rounded-2xl p-5"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Critical &amp; High</p><p id="criticalThreats" class="mt-3 text-3xl font-black text-orange-300">—</p><p class="mt-2 text-xs text-slate-500">Priority review</p></article>
+            <article class="glass rounded-2xl p-5"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Top Threat Category</p><p id="highestThreat" class="mt-3 text-xl font-black text-rose-200">—</p><p id="peakThreatTime" class="mt-2 text-xs text-slate-500">—</p></article>
+            <article class="glass rounded-2xl p-5"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Coordinated Signals</p><p id="coordinatedThreats" class="mt-3 text-3xl font-black text-violet-300">—</p><p class="mt-2 text-xs text-slate-500">Spam, impersonation &amp; misinfo</p></article>
+          </section>
+
+          <section class="mt-5 grid gap-5 xl:grid-cols-[1.2fr_.8fr]">
+            <div class="glass glow-border rounded-2xl p-5">
+              <div class="mb-4 flex items-center justify-between">
+                <div><h3 class="font-bold text-white">Threat Signals by Category</h3><p class="text-xs text-slate-400">Counts across matching database records</p></div>
+                <span id="threatFilterBadge" class="rounded-full bg-rose-400/10 px-3 py-1 text-[10px] font-bold text-rose-300">ALL SIGNALS</span>
+              </div>
+              <canvas id="threatMatrixChart"></canvas>
+            </div>
+            <div class="glass rounded-2xl p-5">
+              <div class="mb-4"><h3 class="font-bold text-white">Threats by Region</h3><p class="text-xs text-slate-400">Geographic breakdown of matching signals</p></div>
+              <div id="threatAudienceBars" class="space-y-4"></div>
+            </div>
+          </section>
+
+          <section class="mt-5 grid gap-5 xl:grid-cols-[1.2fr_.8fr]">
+            <div class="glass rounded-2xl p-5">
+              <div class="flex items-center justify-between">
+                <div><h3 class="font-bold text-white">Recent Threat Signals</h3><p class="text-xs text-slate-400">Highest-severity matching records</p></div>
+                <span class="rounded-full border border-rose-400/20 bg-rose-400/10 px-3 py-1 text-[10px] font-bold text-rose-300">LIVE DB</span>
+              </div>
+              <div id="threatFeed" class="mt-4 divide-y divide-white/10"></div>
+            </div>
+            <div class="glass rounded-2xl p-5">
+              <div class="mb-4"><h3 class="font-bold text-white">Exposure by Platform</h3><p class="text-xs text-slate-400">Top platforms in matching threats</p></div>
+              <div id="threatAppBars" class="space-y-4"></div>
+              <div class="mt-6 border-t border-white/10 pt-4">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Top Active Vector</p>
+                <p id="escalatingVector" class="mt-1 text-sm font-semibold text-rose-200">—</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script src="/api-client.js"></script>
+</body>
+</html>
