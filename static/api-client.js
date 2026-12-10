@@ -133,7 +133,7 @@
     setText('compareTitle', `${overview.scope_label} · Likes & Shares vs Comments`);
     setText('audienceLabel', `${overview.scope_label} · ${overview.segment_label}`);
 
-    // Doughnut chart (uses cohesive violet/cyan/pink palette with exact SQLite data)
+    // Doughnut chart (uses cohesive violet/cyan/pink palette with exact SQLite post counts)
     const popRows = overview.popularity_chart || [];
     destroyChart('popularityChart');
     if ($('popularityChart')) {
@@ -142,7 +142,7 @@
         data: {
           labels: popRows.map(r => r.label),
           datasets: [{
-            data: popRows.map(r => Number(r.volume || r.post_count || 0)),
+            data: popRows.map(r => Number(r.post_count || 0)),
             backgroundColor: popRows.map((_, i) => CHART_COLORS[i % CHART_COLORS.length]),
             borderWidth: 0,
             hoverOffset: 8
@@ -152,13 +152,13 @@
           cutout: '68%',
           plugins: {
             legend: { position: 'bottom', labels: { boxWidth: 10, padding: 14 } },
-            tooltip: { callbacks: { label: item => ` ${item.label}: ${Number(item.raw).toLocaleString()} engagements` } }
+            tooltip: { callbacks: { label: item => ` ${item.label}: ${Number(item.raw).toLocaleString()} posts` } }
           }
         })
       });
     }
 
-    // Category demand bar chart
+    // Category demand bar chart (plots exact SQLite post counts out of 800)
     const catRows = overview.category_chart || [];
     destroyChart('categoryChart');
     if ($('categoryChart')) {
@@ -167,18 +167,21 @@
         data: {
           labels: catRows.map(r => r.label),
           datasets: [{
-            label: 'Category Engagement',
-            data: catRows.map(r => Number(r.volume || 0)),
+            label: 'Posts',
+            data: catRows.map(r => Number(r.post_count || 0)),
             backgroundColor: CHART_COLORS,
             borderRadius: 8,
             borderSkipped: false
           }]
         },
         options: chartOptions({
-          plugins: { legend: { display: false } },
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: item => ` ${Number(item.raw).toLocaleString()} posts` } }
+          },
           scales: {
             x: { grid: { display: false }, border: { display: false } },
-            y: { grid: { color: 'rgba(255,255,255,.06)' }, border: { display: false }, beginAtZero: true, ticks: { callback: v => formatCompact(v) } }
+            y: { grid: { color: 'rgba(255,255,255,.06)' }, border: { display: false }, beginAtZero: true, ticks: { precision: 0 } }
           }
         })
       });
@@ -207,16 +210,16 @@
     }
 
     // Category bars
-    const maxVol = Math.max(1, ...catRows.map(r => Number(r.volume || 0)));
+    const maxPosts = Math.max(1, ...catRows.map(r => Number(r.post_count || 0)));
     const catBarsEl = $('categoryBars');
     if (catBarsEl) {
       catBarsEl.innerHTML = catRows.map(r => {
-        const vol = Number(r.volume || 0);
-        const pct = vol > 0 ? Math.max(6, Math.round((vol / maxVol) * 100)) : 0;
+        const cnt = Number(r.post_count || 0);
+        const pct = cnt > 0 ? Math.max(6, Math.round((cnt / maxPosts) * 100)) : 0;
         return `<div>
           <div class="mb-2 flex justify-between text-xs font-semibold">
             <span class="text-slate-300">${escapeHtml(r.label)}</span>
-            <span class="text-violet-300">${vol.toLocaleString()} interactions · ${Number(r.post_count || 0)} posts</span>
+            <span class="text-violet-300">${cnt.toLocaleString()} posts (${pct}%)</span>
           </div>
           <div class="h-2 overflow-hidden rounded-full bg-slate-800">
             <div class="progress-fill h-full rounded-full" style="width:${pct}%"></div>

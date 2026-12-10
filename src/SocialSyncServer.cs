@@ -887,7 +887,7 @@ namespace SocialSync
                     JOIN platforms p ON p.id = ps.platform_id
                     LEFT JOIN trends tr ON tr.id = ps.trend_id " + coreWhere + @"
                     GROUP BY p.id
-                    ORDER BY volume DESC, post_count DESC", coreArgs.ToArray());
+                    ORDER BY post_count DESC, volume DESC", coreArgs.ToArray());
             }
             else
             {
@@ -900,7 +900,7 @@ namespace SocialSync
                     JOIN locations l ON l.id = ps.location_id
                     LEFT JOIN trends tr ON tr.id = ps.trend_id " + postWhere + @"
                     GROUP BY l.region
-                    ORDER BY volume DESC, post_count DESC
+                    ORDER BY post_count DESC, volume DESC
                     LIMIT 5", postArgs.ToArray());
             }
 
@@ -947,7 +947,7 @@ namespace SocialSync
                         ORDER BY volume DESC LIMIT 5",
                         !isGlobal ? new object[] { platform } : new object[0]);
                 }
-                topicRows.Sort((a, b) => Convert.ToInt64(b["volume"]).CompareTo(Convert.ToInt64(a["volume"])));
+                topicRows.Sort((a, b) => Convert.ToInt64(b["post_count"]).CompareTo(Convert.ToInt64(a["post_count"])));
             }
             else
             {
@@ -993,7 +993,7 @@ namespace SocialSync
                         });
                     }
                 }
-                topicRows.Sort((a, b) => Convert.ToInt64(b["volume"]).CompareTo(Convert.ToInt64(a["volume"])));
+                topicRows.Sort((a, b) => Convert.ToInt64(b["post_count"]).CompareTo(Convert.ToInt64(a["post_count"])));
             }
 
             // Compare Chart (Likes & Shares vs Comments)
