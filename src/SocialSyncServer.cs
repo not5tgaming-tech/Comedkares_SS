@@ -120,7 +120,7 @@ namespace SocialSync
             }
 
             _db = new SqliteDb(dbPath);
-            var listener = new TcpListener(IPAddress.Loopback, port);
+            var listener = new TcpListener(IPAddress.Any, port);
             listener.Start();
 
             Console.WriteLine(string.Format("Social Sync server listening on http://localhost:{0}/", port));
