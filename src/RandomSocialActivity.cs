@@ -6,30 +6,60 @@ namespace SocialSync
     {
         private static readonly object GenerationGate = new object();
 
-        public static void Generate(SqliteDb db)
+        public static void Generate(SqliteDb db, string platformSlug = null, string[] preferredTopics = null)
         {
-            lock (GenerationGate) GenerateLocked(db);
+            lock (GenerationGate) GenerateLocked(db, platformSlug, preferredTopics);
         }
 
-        private static void GenerateLocked(SqliteDb db)
+        private static void GenerateLocked(SqliteDb db, string platformSlug, string[] preferredTopics)
         {
             var random = new Random(Guid.NewGuid().GetHashCode());
-            var platforms = db.Query("SELECT id FROM platforms WHERE is_active = 1");
+            var platforms = string.IsNullOrEmpty(platformSlug)
+                ? db.Query("SELECT id FROM platforms WHERE is_active = 1")
+                : db.Query("SELECT id FROM platforms WHERE is_active = 1 AND slug = ?", platformSlug);
             var locations = db.Query("SELECT id FROM locations");
-            var trends = db.Query("SELECT id, platform_id, location_id, topic FROM trends");
-            var posts = db.Query("SELECT id FROM posts");
-            if (platforms.Count == 0 || locations.Count == 0 || trends.Count == 0 || posts.Count == 0)
+            var trends = string.IsNullOrEmpty(platformSlug)
+                ? db.Query("SELECT id, platform_id, location_id, topic FROM trends")
+                : db.Query("SELECT t.id, t.platform_id, t.location_id, t.topic FROM trends t JOIN platforms p ON p.id = t.platform_id WHERE p.slug = ?", platformSlug);
+            var posts = string.IsNullOrEmpty(platformSlug)
+                ? db.Query("SELECT id, trend_id FROM posts")
+                : db.Query("SELECT ps.id, ps.trend_id FROM posts ps JOIN platforms p ON p.id = ps.platform_id WHERE p.slug = ?", platformSlug);
+            if (platforms.Count == 0 || locations.Count == 0)
                 throw new InvalidOperationException("Seed social analytics data first.");
             string[] topics = { "community gardening", "coffee tasting", "digital art", "cycling routes",
                 "indie games", "book clubs", "local food festivals", "photography walks" };
+            if (preferredTopics != null && preferredTopics.Length > 0)
+            {
+                topics = preferredTopics;
+                var matching = trends.FindAll(t => Array.Exists(preferredTopics,
+                    topic => string.Equals(topic, Convert.ToString(t["topic"]), StringComparison.OrdinalIgnoreCase)));
+                if (matching.Count > 0)
+                {
+                    trends = matching;
+                    var ids = new System.Collections.Generic.HashSet<string>();
+                    foreach (var trend in trends) ids.Add(Convert.ToString(trend["id"]));
+                    var matchingPosts = posts.FindAll(p => ids.Contains(Convert.ToString(p["trend_id"])));
+                    if (matchingPosts.Count > 0) posts = matchingPosts;
+                }
+            }
             string[] names = { "Alex Reed", "Morgan Lane", "Taylor Brooks", "Jamie Park", "Casey Ellis" };
             db.Execute("BEGIN IMMEDIATE");
             try
             {
-                for (int i = 0; i < 5; i++)
+                // Include each type once, then randomize the remaining two actions.
+                int[] actions = { 0, 1, 2, random.Next(3), random.Next(3) };
+                for (int i = actions.Length - 1; i > 0; i--)
+                {
+                    int j = random.Next(i + 1);
+                    int temporary = actions[i];
+                    actions[i] = actions[j];
+                    actions[j] = temporary;
+                }
+                for (int i = 0; i < actions.Length; i++)
                 {
                     string now = DateTime.UtcNow.AddMilliseconds(i).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
-                    int action = random.Next(3);
+                    int action = actions[i];
+                    if ((action == 0 && trends.Count == 0) || (action == 2 && posts.Count == 0)) action = 1;
                     if (action == 0)
                     {
                         var trend = trends[random.Next(trends.Count)];

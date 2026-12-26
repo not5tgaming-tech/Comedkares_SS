@@ -254,7 +254,7 @@ namespace SocialSync
                             if (method == "GET" && (path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)))
                             {
                                 res.Headers["Cache-Control"] = "no-store";
-                                RandomSocialActivity.Generate(_db);
+
                             }
                             ServeStatic(path, res);
                         }
@@ -332,8 +332,39 @@ namespace SocialSync
             res.Send(bytes);
         }
 
+        private static readonly object PlatformActivityGate = new object();
+        private static readonly Dictionary<string, Tuple<string, DateTime>> PendingPlatformActivity =
+            new Dictionary<string, Tuple<string, DateTime>>(StringComparer.OrdinalIgnoreCase);
+
+        // The dashboard requests summary and overview together. Generate once for the pair.
+        private static void EnsurePlatformSocialActivity(string path, NameValueCollection q)
+        {
+            if (path != "/api/summary" && path != "/api/analytics/overview") return;
+            string platform = (q["platform"] ?? "global").Trim().ToLowerInvariant();
+            if (platform.Length == 0) platform = "global";
+            if (platform != "global" && _db.Query("SELECT id FROM platforms WHERE slug = ? AND is_active = 1", platform).Count == 0) return;
+            string segment = (q["segment"] ?? "all").Trim().ToLowerInvariant();
+            string key = platform + "|" + segment;
+            lock (PlatformActivityGate)
+            {
+                Tuple<string, DateTime> pending;
+                DateTime now = DateTime.UtcNow;
+                if (PendingPlatformActivity.TryGetValue(key, out pending) && pending.Item1 != path &&
+                    (now - pending.Item2).TotalSeconds < 15)
+                {
+                    PendingPlatformActivity.Remove(key);
+                    return;
+                }
+                string[] topics;
+                SegmentTopics.TryGetValue(segment, out topics);
+                RandomSocialActivity.Generate(_db, platform == "global" ? null : platform, topics);
+                PendingPlatformActivity[key] = Tuple.Create(path, now);
+            }
+        }
         private static void DispatchApi(string path, NameValueCollection q, SimpleResponse res)
         {
+            if (path == "/api/summary" || path == "/api/analytics/overview") res.Headers["Cache-Control"] = "no-store";
+            EnsurePlatformSocialActivity(path, q);
             switch (path)
             {
                 case "/api/health":
