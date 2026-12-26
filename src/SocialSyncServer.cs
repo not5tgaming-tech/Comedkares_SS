@@ -99,8 +99,6 @@ namespace SocialSync
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             int port = 8080;
             string dbPath = Path.Combine(baseDir, "social_sync.db");
-            string configuredDbPath = Environment.GetEnvironmentVariable("SOCIAL_SYNC_DB");
-            if (!string.IsNullOrWhiteSpace(configuredDbPath)) dbPath = configuredDbPath;
             string seedDir = Path.Combine(baseDir, "seed_data");
             string schemaPath = Path.Combine(baseDir, "schema.sql");
             _staticDir = Path.Combine(baseDir, "static");
@@ -116,9 +114,6 @@ namespace SocialSync
             string envPort = Environment.GetEnvironmentVariable("PORT");
             if (!string.IsNullOrEmpty(envPort)) int.TryParse(envPort, out port);
 
-            dbPath = Path.GetFullPath(dbPath);
-            string dbDirectory = Path.GetDirectoryName(dbPath);
-            if (!string.IsNullOrEmpty(dbDirectory)) Directory.CreateDirectory(dbDirectory);
             if (!File.Exists(dbPath) || new FileInfo(dbPath).Length == 0)
             {
                 DatabaseSeeder.Seed(seedDir, dbPath, schemaPath, false);
@@ -259,7 +254,7 @@ namespace SocialSync
                             if (method == "GET" && (path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)))
                             {
                                 res.Headers["Cache-Control"] = "no-store";
-
+                                RandomSocialActivity.Generate(_db);
                             }
                             ServeStatic(path, res);
                         }
@@ -307,7 +302,7 @@ namespace SocialSync
         private static void AddCorsHeaders(SimpleResponse res)
         {
             res.Headers["Access-Control-Allow-Origin"] = "*";
-            res.Headers["Access-Control-Allow-Methods"] = "GET, OPTIONS";
+            res.Headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
             res.Headers["Access-Control-Allow-Headers"] = "Content-Type";
         }
 
@@ -337,43 +332,16 @@ namespace SocialSync
             res.Send(bytes);
         }
 
-        private static readonly object PlatformActivityGate = new object();
-        private static readonly Dictionary<string, Tuple<string, DateTime>> PendingPlatformActivity =
-            new Dictionary<string, Tuple<string, DateTime>>(StringComparer.OrdinalIgnoreCase);
-
-        // The dashboard requests summary and overview together. Generate once for the pair.
-        private static void EnsurePlatformSocialActivity(string path, NameValueCollection q)
-        {
-            if (path != "/api/summary" && path != "/api/analytics/overview") return;
-            string platform = (q["platform"] ?? "global").Trim().ToLowerInvariant();
-            if (platform.Length == 0) platform = "global";
-            if (platform != "global" && _db.Query("SELECT id FROM platforms WHERE slug = ? AND is_active = 1", platform).Count == 0) return;
-            string segment = (q["segment"] ?? "all").Trim().ToLowerInvariant();
-            string key = platform + "|" + segment;
-            lock (PlatformActivityGate)
-            {
-                Tuple<string, DateTime> pending;
-                DateTime now = DateTime.UtcNow;
-                if (PendingPlatformActivity.TryGetValue(key, out pending) && pending.Item1 != path &&
-                    (now - pending.Item2).TotalSeconds < 15)
-                {
-                    PendingPlatformActivity.Remove(key);
-                    return;
-                }
-                string[] topics;
-                SegmentTopics.TryGetValue(segment, out topics);
-                RandomSocialActivity.Generate(_db, platform == "global" ? null : platform, topics);
-                PendingPlatformActivity[key] = Tuple.Create(path, now);
-            }
-        }
         private static void DispatchApi(string path, NameValueCollection q, SimpleResponse res)
         {
-            if (path == "/api/summary" || path == "/api/analytics/overview") res.Headers["Cache-Control"] = "no-store";
-            EnsurePlatformSocialActivity(path, q);
+            res.Headers["Cache-Control"] = "no-store";
             switch (path)
             {
                 case "/api/health":
                     WriteJson(res, 200, GetHealth());
+                    break;
+                case "/api/live-feed":
+                    WriteJson(res, 200, TriggerLiveFeed(q));
                     break;
                 case "/api/filters":
                     WriteJson(res, 200, GetFilters());
@@ -532,6 +500,15 @@ namespace SocialSync
             if (row == null || row["hr"] == null) return "N/A";
             int hr = Convert.ToInt32(row["hr"]);
             return string.Format("{0:00}:00 – {1:00}:00 UTC", hr, (hr + 2) % 24);
+        }
+
+        private static Dictionary<string, object> TriggerLiveFeed(NameValueCollection q)
+        {
+            string platform = QStr(q, "platform", "global");
+            string segment = QStr(q, "segment", "all");
+            string view = QStr(q, "view", "overview");
+            string threatType = QStr(q, "threat_type", QStr(q, "type", "all"));
+            return RandomSocialActivity.Generate(_db, platform, segment, view, threatType);
         }
 
         private static Dictionary<string, object> GetHealth()
@@ -751,15 +728,20 @@ namespace SocialSync
             double integrityPct = totalThreats > 0 ? Math.Round(verifiedHashes * 100.0 / totalThreats, 1) : 100.0;
 
             var prioritySignals = _db.Query(@"
-                SELECT th.id, th.title, th.type, th.severity, th.status, th.confidence, th.detected_at, th.evidence_hash,
-                       p.name AS platform_name, p.slug AS platform_slug, l.city, l.region
-                FROM threats th
-                JOIN platforms p ON p.id = th.platform_id
-                JOIN locations l ON l.id = th.location_id
-                LEFT JOIN trends tr ON tr.id = th.trend_id " +
-                threatWhere + @"
-                ORDER BY CASE th.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC,
-                         RANDOM()
+                SELECT * FROM (
+                    SELECT th.id, th.title, th.type, th.severity, th.status, th.confidence, th.detected_at, th.evidence_hash,
+                           p.name AS platform_name, p.slug AS platform_slug, l.city, l.region
+                    FROM threats th
+                    JOIN platforms p ON p.id = th.platform_id
+                    JOIN locations l ON l.id = th.location_id
+                    LEFT JOIN trends tr ON tr.id = th.trend_id " +
+                    threatWhere + @"
+                    ORDER BY CASE WHEN th.id LIKE 'randomthreat_%' THEN 0 ELSE 1 END,
+                             th.detected_at DESC,
+                             CASE th.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC
+                    LIMIT 8
+                )
+                ORDER BY CASE WHEN id LIKE 'randomthreat_%' THEN 0 ELSE 1 END, detected_at DESC, RANDOM()
                 LIMIT 4", threatArgs.ToArray());
 
             var platformDistribution = _db.Query(@"
@@ -838,6 +820,10 @@ namespace SocialSync
         {
             string platform = QStr(q, "platform", "global");
             string segment = QStr(q, "segment", "all");
+            if (QStr(q, "live") == "1")
+            {
+                RandomSocialActivity.Generate(_db, platform, segment, QStr(q, "view", "overview"), "all");
+            }
             bool isGlobal = string.IsNullOrEmpty(platform) || string.Equals(platform, "global", StringComparison.OrdinalIgnoreCase);
 
             var trendClauses = new List<string>();
@@ -1000,7 +986,7 @@ namespace SocialSync
                     new { Name = "Creator & Media", Topics = new[] { "creator economy", "streaming culture", "indie games", "travel planning" } },
                     new { Name = "Lifestyle & Food", Topics = new[] { "plant-based food", "coffee trends", "urban gardening", "sustainable packaging" } },
                     new { Name = "Commerce & Home", Topics = new[] { "live commerce", "smart home", "circular fashion", "electric mobility" } },
-                    new { Name = "Wellness & Finance", Topics = new[] { "digital wellness", "wearable health", "personal finance" } }
+                    new { Name = "Wellness & Finance", Topics = new[] { "digital wellness", "wearable health", "personal finance", "remote work" } }
                 };
 
                 foreach (var cat in categories)
@@ -1018,7 +1004,8 @@ namespace SocialSync
 
                     var r = _db.QuerySingle(@"
                         SELECT COUNT(ps.id) AS post_count,
-                               COALESCE(SUM(ps.likes + ps.comments + ps.shares), 0) AS volume
+                               COALESCE(SUM(ps.likes + ps.comments + ps.shares), 0) AS volume,
+                               ROUND(COALESCE(AVG(tr.growth_percent), 0.0), 1) AS avg_growth
                         FROM posts ps
                         JOIN platforms p ON p.id = ps.platform_id
                         LEFT JOIN trends tr ON tr.id = ps.trend_id
@@ -1031,7 +1018,7 @@ namespace SocialSync
                             { "label", cat.Name },
                             { "post_count", r["post_count"] ?? 0L },
                             { "volume", r["volume"] ?? 0L },
-                            { "avg_growth", 0.0 }
+                            { "avg_growth", r["avg_growth"] ?? 0.0 }
                         });
                     }
                 }
@@ -1074,29 +1061,48 @@ namespace SocialSync
                     LIMIT 5", postArgs.ToArray());
             }
 
-            // Sampled Post from the active (platform, segment) slice (randomized per request from matching DB rows!)
+            // Sampled Post from the active (platform, segment) slice (favors freshly ingested live posts while rotating)
             var sampledPost = _db.QuerySingle(@"
-                SELECT ps.id, ps.author_name, ps.author_handle, ps.text, ps.sentiment, ps.likes, ps.comments, ps.shares,
-                       p.name AS platform_name, l.city, l.region
-                FROM posts ps
-                JOIN platforms p ON p.id = ps.platform_id
-                JOIN locations l ON l.id = ps.location_id
-                LEFT JOIN trends tr ON tr.id = ps.trend_id " + postWhere + @"
-                ORDER BY CASE WHEN ps.id LIKE 'random_%' THEN 0 ELSE 1 END, RANDOM()
-                  LIMIT 1", postArgs.ToArray());
+                SELECT * FROM (
+                    SELECT ps.id, ps.author_name, ps.author_handle, ps.text, ps.sentiment, ps.likes, ps.comments, ps.shares,
+                           ps.published_at, ps.created_at, p.name AS platform_name, l.city, l.region
+                    FROM posts ps
+                    JOIN platforms p ON p.id = ps.platform_id
+                    JOIN locations l ON l.id = ps.location_id
+                    LEFT JOIN trends tr ON tr.id = ps.trend_id " + postWhere + @"
+                    ORDER BY CASE WHEN ps.id LIKE 'random_%' THEN 0 ELSE 1 END, ps.created_at DESC, ps.published_at DESC
+                    LIMIT 5
+                )
+                ORDER BY RANDOM()
+                LIMIT 1", postArgs.ToArray());
 
-            // Predictions Panel matching (platform, segment), filling up to 3 real DB rows prioritizing selected platform first
-            var predRows = _db.Query(@"
+            // Predictions Panel matching (platform, segment): newest live forecast first, followed by dynamic peers
+            var predCandidates = _db.Query(@"
                 SELECT pr.id, pr.prediction_type, pr.predicted_value, pr.confidence, pr.direction,
-                       pr.horizon_days, pr.model_version, pr.target_date, pr.explanation,
+                       pr.horizon_days, pr.model_version, pr.generated_at, pr.target_date, pr.explanation,
                        tr.name AS trend_name, tr.topic, tr.volume, tr.growth_percent,
                        p.name AS platform_name, p.slug AS platform_slug, l.city, l.region
                 FROM predictions pr
                 JOIN trends tr ON tr.id = pr.trend_id
                 JOIN platforms p ON p.id = pr.platform_id
                 JOIN locations l ON l.id = pr.location_id " + trendWhere + @"
-                ORDER BY CASE WHEN pr.id LIKE 'randomprediction_%' THEN 0 ELSE 1 END, pr.confidence DESC, RANDOM()
-                LIMIT 3", trendArgs.ToArray());
+                ORDER BY CASE WHEN pr.id LIKE 'randomprediction_%' THEN 0 ELSE 1 END, pr.generated_at DESC, pr.confidence DESC
+                LIMIT 8", trendArgs.ToArray());
+
+            var predRows = new List<Dictionary<string, object>>();
+            if (predCandidates.Count > 0)
+            {
+                predRows.Add(predCandidates[0]);
+                var rng = new Random(Guid.NewGuid().GetHashCode());
+                var rest = new List<Dictionary<string, object>>();
+                for (int i = 1; i < predCandidates.Count; i++) rest.Add(predCandidates[i]);
+                while (predRows.Count < 3 && rest.Count > 0)
+                {
+                    int idx = rng.Next(rest.Count);
+                    predRows.Add(rest[idx]);
+                    rest.RemoveAt(idx);
+                }
+            }
 
             if (predRows.Count < 3 && !isGlobal)
             {
@@ -1173,11 +1179,7 @@ namespace SocialSync
             var appCardRows = _db.Query(@"
                 SELECT p.id, p.slug, p.name, p.category, p.brand_color,
                        COUNT(ps.id) AS post_count,
-                       COALESCE(SUM(ps.likes + ps.comments + ps.shares), 0) AS interactions,
-                       COALESCE((SELECT SUM(volume) FROM trends t WHERE t.platform_id = p.id), 0) AS trend_volume,
-                       COALESCE((SELECT topic FROM trends t WHERE t.platform_id = p.id ORDER BY volume DESC LIMIT 1), 'General') AS top_topic,
-                       COALESCE((SELECT name FROM trends t WHERE t.platform_id = p.id ORDER BY growth_percent DESC LIMIT 1), 'Emerging Signals') AS booming_trend,
-                       COALESCE((SELECT ROUND(MAX(growth_percent), 1) FROM trends t WHERE t.platform_id = p.id), 0) AS top_growth
+                       COALESCE(SUM(ps.likes + ps.comments + ps.shares), 0) AS interactions
                 FROM posts ps
                 JOIN platforms p ON p.id = ps.platform_id
                 LEFT JOIN trends tr ON tr.id = ps.trend_id " + appCardWhere + @"
@@ -1192,13 +1194,80 @@ namespace SocialSync
                 card["icon"] = PlatformIcons.TryGetValue(slug, out icon) ? icon : "globe";
                 card["peak_time"] = ComputePlatformPeakWindow(slug, segment);
 
+                var trClauses = new List<string> { "p.slug = ?" };
+                var trArgs = new List<object> { slug };
+                ApplySegmentFilter(segment, "t.topic", trClauses, trArgs);
+                string trWhere = "WHERE " + string.Join(" AND ", trClauses);
+
+                var topTopicRow = _db.QuerySingle(@"
+                    SELECT t.topic, t.volume
+                    FROM trends t
+                    JOIN platforms p ON p.id = t.platform_id " + trWhere + @"
+                    ORDER BY t.last_seen_at DESC, t.volume DESC
+                    LIMIT 1", trArgs.ToArray());
+
+                if (topTopicRow == null)
+                {
+                    topTopicRow = _db.QuerySingle(@"
+                        SELECT t.topic, t.volume
+                        FROM trends t
+                        JOIN platforms p ON p.id = t.platform_id
+                        WHERE p.slug = ?
+                        ORDER BY t.last_seen_at DESC, t.volume DESC
+                        LIMIT 1", slug);
+                }
+
+                var boomRow = _db.QuerySingle(@"
+                    SELECT t.name, ROUND(t.growth_percent, 1) AS growth_percent
+                    FROM trends t
+                    JOIN platforms p ON p.id = t.platform_id " + trWhere + @"
+                    ORDER BY CASE WHEN t.id LIKE 'randomtrend_%' THEN 0 ELSE 1 END, t.last_seen_at DESC, t.growth_percent DESC
+                    LIMIT 1", trArgs.ToArray());
+
+                if (boomRow == null)
+                {
+                    boomRow = _db.QuerySingle(@"
+                        SELECT t.name, ROUND(t.growth_percent, 1) AS growth_percent
+                        FROM trends t
+                        JOIN platforms p ON p.id = t.platform_id
+                        WHERE p.slug = ?
+                        ORDER BY t.growth_percent DESC
+                        LIMIT 1", slug);
+                }
+
+                var volRow = _db.QuerySingle(@"
+                    SELECT COALESCE(SUM(t.volume), 0) AS trend_volume
+                    FROM trends t
+                    JOIN platforms p ON p.id = t.platform_id " + trWhere, trArgs.ToArray());
+
+                card["trend_volume"] = volRow != null ? (volRow["trend_volume"] ?? 0L) : 0L;
+                card["top_topic"] = topTopicRow != null ? Convert.ToString(topTopicRow["topic"]) : "General";
+                card["booming_trend"] = boomRow != null ? Convert.ToString(boomRow["name"]) : "Emerging Signals";
+                card["top_growth"] = boomRow != null ? (boomRow["growth_percent"] ?? 0.0) : 0.0;
+
+                var cpClauses = new List<string> { "p.slug = ?" };
+                var cpArgs = new List<object> { slug };
+                ApplySegmentFilter(segment, "tr.topic", cpClauses, cpArgs);
                 var cardPreds = _db.Query(@"
                     SELECT pr.explanation, pr.direction, pr.horizon_days, tr.topic
                     FROM predictions pr
                     JOIN trends tr ON tr.id = pr.trend_id
                     JOIN platforms p ON p.id = pr.platform_id
-                    WHERE p.slug = ?
-                    ORDER BY pr.confidence DESC LIMIT 2", slug);
+                    WHERE " + string.Join(" AND ", cpClauses) + @"
+                    ORDER BY CASE WHEN pr.id LIKE 'randomprediction_%' THEN 0 ELSE 1 END, pr.generated_at DESC, RANDOM()
+                    LIMIT 2", cpArgs.ToArray());
+
+                if (cardPreds.Count == 0)
+                {
+                    cardPreds = _db.Query(@"
+                        SELECT pr.explanation, pr.direction, pr.horizon_days, tr.topic
+                        FROM predictions pr
+                        JOIN trends tr ON tr.id = pr.trend_id
+                        JOIN platforms p ON p.id = pr.platform_id
+                        WHERE p.slug = ?
+                        ORDER BY CASE WHEN pr.id LIKE 'randomprediction_%' THEN 0 ELSE 1 END, pr.generated_at DESC, RANDOM()
+                        LIMIT 2", slug);
+                }
 
                 var cardThreat = _db.QuerySingle(@"
                     SELECT COUNT(*) AS cnt
@@ -1226,19 +1295,29 @@ namespace SocialSync
                 double baseVal = Math.Round(Convert.ToDouble(pr["predicted_value"]), 1);
                 if (baseVal < 10) baseVal = 100.0;
                 string dir = Convert.ToString(pr["direction"]);
-                double step = dir == "up" ? 0.14 : dir == "down" ? -0.07 : 0.03;
+                double growthPct = Convert.ToDouble(pr["growth_percent"] ?? 25.0);
+                double conf = Convert.ToDouble(pr["confidence"] ?? 0.75);
+                double slope = dir == "up"
+                    ? Math.Min(0.32, Math.Max(0.08, (growthPct / 600.0) + conf * 0.12))
+                    : dir == "down"
+                        ? -Math.Min(0.14, Math.Max(0.04, (1.0 - conf) * 0.22 + 0.04))
+                        : (0.02 + conf * 0.03);
                 var pts = new List<double>();
                 for (int h = 0; h < horizonLabels.Length; h++)
                 {
-                    pts.Add(Math.Round(Math.Max(1.0, baseVal * (1.0 + step * h)), 1));
+                    double curve = h == 0 ? 1.0 : (1.0 + slope * Math.Pow(h, 1.12));
+                    pts.Add(Math.Round(Math.Max(1.0, baseVal * curve), 1));
                 }
+                string dsLabel = isGlobal
+                    ? string.Format("{0} ({1})", pr["trend_name"], pr["platform_name"])
+                    : Convert.ToString(pr["trend_name"]);
                 forecastDatasets.Add(new Dictionary<string, object>
                 {
-                    { "label", Convert.ToString(pr["trend_name"]) },
+                    { "label", dsLabel },
                     { "data", pts },
                     { "color", palette[i] },
                     { "direction", dir },
-                    { "confidence", Math.Round(Convert.ToDouble(pr["confidence"]) * 100.0, 1) }
+                    { "confidence", Math.Round(conf * 100.0, 1) }
                 });
             }
 
@@ -1348,6 +1427,10 @@ namespace SocialSync
         {
             string platform = QStr(q, "platform", "all");
             string type = QStr(q, "type", "all");
+            if (QStr(q, "live") == "1")
+            {
+                RandomSocialActivity.Generate(_db, platform, "all", "threats", type);
+            }
             string region = QStr(q, "region", "all");
             string severity = QStr(q, "severity", "all");
             string status = QStr(q, "status", "all");
@@ -1478,14 +1561,21 @@ namespace SocialSync
             }
 
             var feedRows = _db.Query(@"
-                SELECT th.id, th.type, th.title, th.description, th.severity, th.status, th.confidence,
-                       th.detected_at, th.evidence_hash, p.name AS platform_name, p.slug AS platform_slug,
-                       l.city, l.region
-                FROM threats th
-                JOIN platforms p ON p.id = th.platform_id
-                JOIN locations l ON l.id = th.location_id " + whereSql + @"
-                ORDER BY CASE th.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC,
-                         RANDOM()
+                SELECT * FROM (
+                    SELECT th.id, th.type, th.title, th.description, th.severity, th.status, th.confidence,
+                           th.detected_at, th.evidence_hash, p.name AS platform_name, p.slug AS platform_slug,
+                           l.city, l.region
+                    FROM threats th
+                    JOIN platforms p ON p.id = th.platform_id
+                    JOIN locations l ON l.id = th.location_id " + whereSql + @"
+                    ORDER BY CASE WHEN th.id LIKE 'randomthreat_%' THEN 0 ELSE 1 END,
+                             th.detected_at DESC,
+                             CASE th.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC
+                    LIMIT 10
+                )
+                ORDER BY CASE WHEN id LIKE 'randomthreat_%' THEN 0 ELSE 1 END,
+                         detected_at DESC,
+                         CASE severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC
                 LIMIT 6", args.ToArray());
 
             var peakHourRow = _db.QuerySingle(@"

@@ -29,6 +29,8 @@
     canvas { max-height:300px; }
     .risk-track { background:rgba(255,255,255,.07); }
     .risk-fill { background:linear-gradient(90deg,#f59e0b,#f43f5e); }
+    @keyframes livePulse { 0% { box-shadow:0 0 0 0 rgba(52,211,153,.45); } 70% { box-shadow:0 0 0 8px rgba(52,211,153,0); } 100% { box-shadow:0 0 0 0 rgba(52,211,153,0); } }
+    .live-flash { animation:livePulse .9s ease-out; }
   </style>
 </head>
 <body class="mesh font-sans antialiased">
@@ -96,7 +98,9 @@
             <p id="pageSubtitle" class="mt-2 text-sm text-slate-400">Loading database insights…</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            <div class="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-300"><span class="h-2 w-2 animate-pulse rounded-full bg-emerald-400"></span><span id="liveStatus">Syncing…</span></div>
+            <div id="liveFeedBadge" class="hidden items-center gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs font-semibold text-emerald-200 sm:flex"><i data-lucide="activity" class="h-3.5 w-3.5 text-emerald-300"></i><span id="liveFeedText">Awaiting live stream</span></div>
+            <button id="liveFeedNow" type="button" title="Ingest live batch now" class="flex items-center gap-1.5 rounded-xl border border-indigo-400/30 bg-indigo-500/15 px-3 py-2 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/25"><i data-lucide="radio" class="h-3.5 w-3.5"></i>Feed Now</button>
+            <button id="liveStreamToggle" type="button" title="Toggle automatic live feed stream" class="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/10"><span id="liveDot" class="h-2 w-2 animate-pulse rounded-full bg-emerald-400"></span><span id="liveStatus">Syncing…</span></button>
           </div>
         </header>
 
@@ -180,9 +184,12 @@
         </div>
 
         <div id="apps" class="view">
-          <div class="mb-6 rounded-2xl border border-violet-400/20 bg-violet-500/10 p-5">
-            <h3 class="font-display text-xl font-extrabold text-white">Individual App Deep-Dives</h3>
-            <p class="mt-1 text-sm text-slate-400">Database metrics and predictive trajectories across YouTube, X, Reddit, and Instagram.</p>
+          <div class="mb-6 flex flex-col gap-3 rounded-2xl border border-violet-400/20 bg-violet-500/10 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 class="font-display text-xl font-extrabold text-white">Individual App Deep-Dives</h3>
+              <p class="mt-1 text-sm text-slate-400">Database metrics and predictive trajectories across YouTube, X, Reddit, and Instagram.</p>
+            </div>
+            <span id="appsScopeBadge" class="inline-flex items-center gap-1.5 self-start rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-200"><span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>LIVE APP FEED</span>
           </div>
           <div id="appCards" class="grid gap-5 md:grid-cols-2"></div>
           <div class="glass glow-border mt-5 rounded-2xl p-5">

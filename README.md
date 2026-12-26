@@ -55,37 +55,11 @@ All feed endpoints support `page`, `limit` (max 100), `q` (full-text `LIKE` sear
 
 
 
-
 ## Synthetic social analytics
 
-The dashboard summary and overview requests generate five random social
-analytics actions for the selected platform and audience. Worldwide and All
-audiences are supported. An action creates a post, creates a trend with a
-derived forecast, or increases likes, comments and shares on a post. Paired
-summary and overview requests share a batch. The existing dashboard reads
-the updated database. Direct requests to these APIs can also trigger a batch.
-
+Each request for the dashboard page at / or /index.html performs five random
+social analytics actions before serving the page. An action creates a post,
+creates a trend with a derived forecast, or increases likes, comments and
+shares on an existing post. The mix varies. The dashboard reads the updated
+database through its existing API calls. Browser refreshes generate new data.
 The generator is src/RandomSocialActivity.cs. The frontend is unchanged.
-## Database persistence
-
-The server opens the existing SQLite database when it starts. It seeds only
-when the database file is missing or empty. Normal restarts preserve all rows.
-
-Set SOCIAL_SYNC_DB to an absolute file path on persistent storage. Windows
-start.ps1 and the server both honor this variable. The --db argument overrides
-it. Avoid -ForceReseed when preserving data.
-
-The Docker image defaults to /data/social_sync.db. Mount persistent storage
-at /data when running or deploying the container. For example, with Docker:
-
-    docker run -p 8080:8080 -v social-sync-data:/data YOUR_IMAGE
-
-For hosted deployments, configure the equivalent persistent disk or volume in
-your hosting dashboard. A container's temporary filesystem can be replaced
-during deployment. Before switching paths, back up the current SQLite database
-using SQLite's backup facility or stop the app cleanly and copy the database
-to the persistent location. Do not replace the persisted database with the
-repository's seed database during deployment.
-
-The dashboard still generates a batch when its analytics APIs load. A restart
-alone does not generate data or reset the counts.

@@ -15,11 +15,6 @@ if (-not (Test-Path $Csc)) {
 $SeedExe = Join-Path $Root "SeedDatabase.exe"
 $ServerExe = Join-Path $Root "SocialSyncWeb.exe"
 $DbPath = Join-Path $Root "social_sync.db"
-if (-not [string]::IsNullOrWhiteSpace($env:SOCIAL_SYNC_DB)) {
-    $DbPath = [IO.Path]::GetFullPath($env:SOCIAL_SYNC_DB)
-}
-$dbDirectory = Split-Path -Parent $DbPath
-if ($dbDirectory) { [IO.Directory]::CreateDirectory($dbDirectory) | Out-Null }
 $SeedDir = Join-Path $Root "seed_data"
 
 if ($Rebuild -or -not (Test-Path $SeedExe)) {
@@ -36,7 +31,7 @@ if ($Rebuild -or -not (Test-Path $ServerExe)) {
     if ($LASTEXITCODE -ne 0) { throw "Failed to compile SocialSyncServer.exe" }
 }
 
-if ($ForceReseed) {
+if ($ForceReseed -or -not (Test-Path $DbPath)) {
     Write-Host "Seeding SQLite database from JSON files..."
     $seedArgs = @($SeedDir, $DbPath)
     if ($ForceReseed) { $seedArgs += "--force" }
