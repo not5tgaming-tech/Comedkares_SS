@@ -53,10 +53,14 @@ All feed endpoints support `page`, `limit` (max 100), `q` (full-text `LIKE` sear
 - `GET /api/trends?platform=&location=&region=&status=&topic=&timeframe=&q=&sort=volume|growth_percent|sentiment_score&page=1&limit=20`
 - `GET /api/predictions?platform=&location=&region=&prediction_type=&direction=&timeframe=&q=&page=1&limit=20`
 
-## Synthetic social posts
 
-The server generates five fictional posts each time it starts and saves them
-to the existing SQLite posts table. Refreshing the browser does not generate
-additional posts. Existing dashboard views use the database as before.
-The generator is src/RandomSocialPosts.cs. The server calls it after opening
-the database. Windows startup compiles SocialSyncWeb.exe from the updated source.
+## Synthetic social analytics
+
+Each server start performs five random actions. Each action creates a social
+post, creates a trend with a derived forecast, or increases likes, comments and shares on an existing
+post. The mix varies and may contain only one action type. Existing dashboard
+aggregates reflect the stored data when the page is refreshed. Refreshing alone
+does not generate new data. The frontend is unchanged.
+
+The generator is src/RandomSocialActivity.cs. It requires the existing seeded
+platforms, locations, trends and posts.

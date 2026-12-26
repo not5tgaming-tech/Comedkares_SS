@@ -10,7 +10,7 @@ WORKDIR /app
 COPY . .
 
 RUN mcs -nologo -define:SEED_MAIN -reference:System.Web.Extensions.dll -out:SeedDatabase.exe src/SqliteDb.cs src/SeedDatabase.cs
-RUN mcs -nologo -reference:System.Web.Extensions.dll -out:SocialSyncServer.exe src/SqliteDb.cs src/SeedDatabase.cs src/SocialSyncServer.cs src/RandomSocialPosts.cs
+RUN mcs -nologo -reference:System.Web.Extensions.dll -out:SocialSyncServer.exe src/SqliteDb.cs src/SeedDatabase.cs src/SocialSyncServer.cs src/RandomSocialActivity.cs
 
 RUN printf '<configuration><dllmap dll="winsqlite3.dll" target="libsqlite3.so.0"/></configuration>' > SocialSyncServer.exe.config && \
     cp SocialSyncServer.exe.config SeedDatabase.exe.config

@@ -120,7 +120,7 @@ namespace SocialSync
             }
 
             _db = new SqliteDb(dbPath);
-            RandomSocialPosts.Generate(_db);
+            RandomSocialActivity.Generate(_db);
             var listener = new TcpListener(IPAddress.Any, port);
             listener.Start();
 
@@ -1041,8 +1041,8 @@ namespace SocialSync
                 JOIN platforms p ON p.id = ps.platform_id
                 JOIN locations l ON l.id = ps.location_id
                 LEFT JOIN trends tr ON tr.id = ps.trend_id " + postWhere + @"
-                ORDER BY RANDOM()
-                LIMIT 1", postArgs.ToArray());
+                ORDER BY CASE WHEN ps.id LIKE 'random_%' THEN 0 ELSE 1 END, RANDOM()
+                  LIMIT 1", postArgs.ToArray());
 
             // Predictions Panel matching (platform, segment), filling up to 3 real DB rows prioritizing selected platform first
             var predRows = _db.Query(@"
@@ -1054,7 +1054,7 @@ namespace SocialSync
                 JOIN trends tr ON tr.id = pr.trend_id
                 JOIN platforms p ON p.id = pr.platform_id
                 JOIN locations l ON l.id = pr.location_id " + trendWhere + @"
-                ORDER BY pr.confidence DESC, RANDOM()
+                ORDER BY CASE WHEN pr.id LIKE 'randomprediction_%' THEN 0 ELSE 1 END, pr.confidence DESC, RANDOM()
                 LIMIT 3", trendArgs.ToArray());
 
             if (predRows.Count < 3 && !isGlobal)
@@ -1471,7 +1471,7 @@ namespace SocialSync
                 JOIN platforms p ON p.id = pr.platform_id
                 JOIN locations l ON l.id = pr.location_id " +
                 (platform != "all" ? "WHERE p.slug = ?" : "") + @"
-                ORDER BY pr.confidence DESC, RANDOM() LIMIT 1",
+                ORDER BY CASE WHEN pr.id LIKE 'randomprediction_%' THEN 0 ELSE 1 END, pr.confidence DESC, RANDOM() LIMIT 1",
                 platform != "all" ? new object[] { platform } : new object[0]);
 
             long last30 = Convert.ToInt64(summary["last_30d"] ?? 0L);
