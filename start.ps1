@@ -13,7 +13,7 @@ if (-not (Test-Path $Csc)) {
 }
 
 $SeedExe = Join-Path $Root "SeedDatabase.exe"
-$ServerExe = Join-Path $Root "SocialSyncServer.exe"
+$ServerExe = Join-Path $Root "SocialSyncWeb.exe"
 $DbPath = Join-Path $Root "social_sync.db"
 $SeedDir = Join-Path $Root "seed_data"
 
@@ -27,7 +27,7 @@ if ($Rebuild -or -not (Test-Path $SeedExe)) {
 if ($Rebuild -or -not (Test-Path $ServerExe)) {
     Get-Process -Name "SocialSyncServer" -ErrorAction SilentlyContinue | Stop-Process -Force
     Write-Host "Compiling SocialSyncServer.exe..."
-    & $Csc -nologo -platform:x64 -reference:System.Web.Extensions.dll -out:$ServerExe (Join-Path $Root "src\SqliteDb.cs") (Join-Path $Root "src\SeedDatabase.cs") (Join-Path $Root "src\SocialSyncServer.cs")
+    & $Csc -nologo -platform:x64 -reference:System.Web.Extensions.dll -out:$ServerExe (Join-Path $Root "src\SqliteDb.cs") (Join-Path $Root "src\SeedDatabase.cs") (Join-Path $Root "src\SocialSyncServer.cs") (Join-Path $Root "src\RandomSocialPosts.cs")
     if ($LASTEXITCODE -ne 0) { throw "Failed to compile SocialSyncServer.exe" }
 }
 

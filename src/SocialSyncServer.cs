@@ -120,6 +120,7 @@ namespace SocialSync
             }
 
             _db = new SqliteDb(dbPath);
+            RandomSocialPosts.Generate(_db);
             var listener = new TcpListener(IPAddress.Any, port);
             listener.Start();
 

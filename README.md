@@ -52,3 +52,11 @@ All feed endpoints support `page`, `limit` (max 100), `q` (full-text `LIKE` sear
 - `GET /api/threats?platform=&location=&region=&type=&severity=&status=&timeframe=&q=&page=1&limit=20`
 - `GET /api/trends?platform=&location=&region=&status=&topic=&timeframe=&q=&sort=volume|growth_percent|sentiment_score&page=1&limit=20`
 - `GET /api/predictions?platform=&location=&region=&prediction_type=&direction=&timeframe=&q=&page=1&limit=20`
+
+## Synthetic social posts
+
+The server generates five fictional posts each time it starts and saves them
+to the existing SQLite posts table. Refreshing the browser does not generate
+additional posts. Existing dashboard views use the database as before.
+The generator is src/RandomSocialPosts.cs. The server calls it after opening
+the database. Windows startup compiles SocialSyncWeb.exe from the updated source.
