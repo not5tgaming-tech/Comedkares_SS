@@ -54,13 +54,12 @@ All feed endpoints support `page`, `limit` (max 100), `q` (full-text `LIKE` sear
 - `GET /api/predictions?platform=&location=&region=&prediction_type=&direction=&timeframe=&q=&page=1&limit=20`
 
 
+
 ## Synthetic social analytics
 
-Each server start performs five random actions. Each action creates a social
-post, creates a trend with a derived forecast, or increases likes, comments and shares on an existing
-post. The mix varies and may contain only one action type. Existing dashboard
-aggregates reflect the stored data when the page is refreshed. Refreshing alone
-does not generate new data. The frontend is unchanged.
-
-The generator is src/RandomSocialActivity.cs. It requires the existing seeded
-platforms, locations, trends and posts.
+Each request for the dashboard page at / or /index.html performs five random
+social analytics actions before serving the page. An action creates a post,
+creates a trend with a derived forecast, or increases likes, comments and
+shares on an existing post. The mix varies. The dashboard reads the updated
+database through its existing API calls. Browser refreshes generate new data.
+The generator is src/RandomSocialActivity.cs. The frontend is unchanged.

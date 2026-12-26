@@ -120,7 +120,7 @@ namespace SocialSync
             }
 
             _db = new SqliteDb(dbPath);
-            RandomSocialActivity.Generate(_db);
+
             var listener = new TcpListener(IPAddress.Any, port);
             listener.Start();
 
@@ -251,6 +251,11 @@ namespace SocialSync
                         }
                         else
                         {
+                            if (method == "GET" && (path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)))
+                            {
+                                res.Headers["Cache-Control"] = "no-store";
+                                RandomSocialActivity.Generate(_db);
+                            }
                             ServeStatic(path, res);
                         }
                     }

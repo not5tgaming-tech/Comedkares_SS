@@ -4,7 +4,14 @@ namespace SocialSync
 {
     public static class RandomSocialActivity
     {
+        private static readonly object GenerationGate = new object();
+
         public static void Generate(SqliteDb db)
+        {
+            lock (GenerationGate) GenerateLocked(db);
+        }
+
+        private static void GenerateLocked(SqliteDb db)
         {
             var random = new Random(Guid.NewGuid().GetHashCode());
             var platforms = db.Query("SELECT id FROM platforms WHERE is_active = 1");
