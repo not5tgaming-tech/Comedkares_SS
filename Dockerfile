@@ -15,6 +15,8 @@ RUN mcs -nologo -reference:System.Web.Extensions.dll -out:SocialSyncServer.exe s
 RUN printf '<configuration><dllmap dll="winsqlite3.dll" target="libsqlite3.so.0"/></configuration>' > SocialSyncServer.exe.config && \
     cp SocialSyncServer.exe.config SeedDatabase.exe.config
 
+ENV SOCIAL_SYNC_DB=/data/social_sync.db
+VOLUME ["/data"]
 EXPOSE 10000
 
-CMD ["sh", "-c", "if [ ! -f social_sync.db ]; then mono SeedDatabase.exe seed_data social_sync.db; fi && mono SocialSyncServer.exe --port ${PORT:-8080} --db social_sync.db --static static --seed seed_data"]
+CMD ["sh", "-c", "exec mono SocialSyncServer.exe --port ${PORT:-8080} --static static --seed seed_data"]

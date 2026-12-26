@@ -99,6 +99,8 @@ namespace SocialSync
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             int port = 8080;
             string dbPath = Path.Combine(baseDir, "social_sync.db");
+            string configuredDbPath = Environment.GetEnvironmentVariable("SOCIAL_SYNC_DB");
+            if (!string.IsNullOrWhiteSpace(configuredDbPath)) dbPath = configuredDbPath;
             string seedDir = Path.Combine(baseDir, "seed_data");
             string schemaPath = Path.Combine(baseDir, "schema.sql");
             _staticDir = Path.Combine(baseDir, "static");
@@ -114,6 +116,9 @@ namespace SocialSync
             string envPort = Environment.GetEnvironmentVariable("PORT");
             if (!string.IsNullOrEmpty(envPort)) int.TryParse(envPort, out port);
 
+            dbPath = Path.GetFullPath(dbPath);
+            string dbDirectory = Path.GetDirectoryName(dbPath);
+            if (!string.IsNullOrEmpty(dbDirectory)) Directory.CreateDirectory(dbDirectory);
             if (!File.Exists(dbPath) || new FileInfo(dbPath).Length == 0)
             {
                 DatabaseSeeder.Seed(seedDir, dbPath, schemaPath, false);
