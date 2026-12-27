@@ -688,6 +688,7 @@
 
     function applyViewChrome(view) {
       state.activeView = view;
+      const isThreats = view === 'threats';
       document.querySelectorAll('[data-view]').forEach(b => {
         b.classList.toggle('active', b.dataset.view === view);
       });
@@ -695,10 +696,15 @@
       const viewEl = $(view);
       if (viewEl) viewEl.classList.add('active');
 
+      const socialKpis = $('socialAnalyticsKpis');
+      if (socialKpis) socialKpis.classList.toggle('hidden', isThreats);
+      const socialFilters = $('socialFilterCard');
+      if (socialFilters) socialFilters.classList.toggle('hidden', isThreats);
+
       const copy = viewCopy[view] || viewCopy.overview;
       setText('pageTitle', copy[0]);
       setText('pageSubtitle', copy[1]);
-      if (view === 'threats') setThreatMenuOpen(true);
+      setThreatMenuOpen(isThreats);
     }
 
     function activateView(view, shouldFeed) {
