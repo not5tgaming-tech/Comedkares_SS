@@ -120,6 +120,7 @@ namespace SocialSync
             }
 
             _db = new SqliteDb(dbPath);
+            EnsureLastSeenBaseline();
 
             var listener = new TcpListener(IPAddress.Any, port);
             listener.Start();
@@ -154,6 +155,7 @@ namespace SocialSync
             }
 
             listener.Stop();
+            try { _db.Execute("PRAGMA wal_checkpoint(TRUNCATE);"); } catch { }
             _db.Dispose();
             return 0;
         }
@@ -254,7 +256,12 @@ namespace SocialSync
                             if (method == "GET" && (path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)))
                             {
                                 res.Headers["Cache-Control"] = "no-store";
-                                RandomSocialActivity.Generate(_db);
+                                var st = ReadLastSeenState();
+                                string v = Convert.ToString(st["view"]);
+                                string p = v == "threats" ? Convert.ToString(st["threat_app"]) : Convert.ToString(st["platform"]);
+                                string seg = Convert.ToString(st["segment"]);
+                                string tt = Convert.ToString(st["threat_category"]);
+                                RandomSocialActivity.Generate(_db, p, seg, v, tt);
                             }
                             ServeStatic(path, res);
                         }
@@ -339,6 +346,9 @@ namespace SocialSync
             {
                 case "/api/health":
                     WriteJson(res, 200, GetHealth());
+                    break;
+                case "/api/state":
+                    WriteJson(res, 200, HandleState(q));
                     break;
                 case "/api/live-feed":
                     WriteJson(res, 200, TriggerLiveFeed(q));
@@ -500,6 +510,91 @@ namespace SocialSync
             if (row == null || row["hr"] == null) return "N/A";
             int hr = Convert.ToInt32(row["hr"]);
             return string.Format("{0:00}:00 – {1:00}:00 UTC", hr, (hr + 2) % 24);
+        }
+
+        private static void EnsureLastSeenBaseline()
+        {
+            _db.Execute(@"CREATE TABLE IF NOT EXISTS ui_state (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );");
+
+            var liveCountRow = _db.QuerySingle("SELECT COUNT(*) AS cnt FROM posts WHERE id LIKE 'random_%'");
+            long livePosts = liveCountRow != null ? Convert.ToInt64(liveCountRow["cnt"]) : 0L;
+            if (livePosts == 0)
+            {
+                // Advance past the initial 800-post seed baseline so the dashboard always opens on live-fed data
+                string[] seedApps = new[] { "youtube", "x", "reddit", "instagram" };
+                string[] seedSegs = new[] { "creator", "startups", "branding", "students" };
+                for (int i = 0; i < seedApps.Length; i++)
+                {
+                    RandomSocialActivity.Generate(_db, seedApps[i], seedSegs[i], "apps", "all");
+                }
+                RandomSocialActivity.Generate(_db, "global", "all", "overview", "all");
+            }
+        }
+
+        private static Dictionary<string, object> ReadLastSeenState()
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string updatedAt = DateTime.UtcNow.ToString("o");
+            try
+            {
+                var rows = _db.Query("SELECT key, value, updated_at FROM ui_state");
+                foreach (var r in rows)
+                {
+                    string k = Convert.ToString(r["key"]);
+                    map[k] = Convert.ToString(r["value"]);
+                    if (k == "last_headline" && r["updated_at"] != null)
+                        updatedAt = Convert.ToString(r["updated_at"]);
+                }
+            }
+            catch { }
+
+            string val;
+            return new Dictionary<string, object>
+            {
+                { "view", map.TryGetValue("last_view", out val) && !string.IsNullOrEmpty(val) ? val : "overview" },
+                { "platform", map.TryGetValue("platform", out val) && !string.IsNullOrEmpty(val) ? val : "global" },
+                { "segment", map.TryGetValue("segment", out val) && !string.IsNullOrEmpty(val) ? val : "all" },
+                { "threat_app", map.TryGetValue("threat_app", out val) && !string.IsNullOrEmpty(val) ? val : "all" },
+                { "threat_category", map.TryGetValue("threat_category", out val) && !string.IsNullOrEmpty(val) ? val : "all" },
+                { "last_headline", map.TryGetValue("last_headline", out val) ? val : "" },
+                { "updated_at", updatedAt }
+            };
+        }
+
+        private static Dictionary<string, object> HandleState(NameValueCollection q)
+        {
+            string now = DateTime.UtcNow.ToString("o");
+            var keys = new Dictionary<string, string>
+            {
+                { "view", "last_view" },
+                { "platform", "platform" },
+                { "segment", "segment" },
+                { "threat_app", "threat_app" },
+                { "threat_category", "threat_category" }
+            };
+            bool wrote = false;
+            foreach (var kv in keys)
+            {
+                string v = q[kv.Key];
+                if (!string.IsNullOrEmpty(v))
+                {
+                    _db.ExecuteNonQuery("INSERT OR REPLACE INTO ui_state (key, value, updated_at) VALUES (?, ?, ?)", kv.Value, v, now);
+                    wrote = true;
+                }
+            }
+            if (wrote)
+            {
+                try { _db.Execute("PRAGMA wal_checkpoint(TRUNCATE);"); } catch { }
+            }
+            var st = ReadLastSeenState();
+            st["total_posts"] = Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM posts")["c"]);
+            st["total_trends"] = Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM trends")["c"]);
+            st["total_threats"] = Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM threats")["c"]);
+            return st;
         }
 
         private static Dictionary<string, object> TriggerLiveFeed(NameValueCollection q)

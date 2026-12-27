@@ -71,12 +71,29 @@
   <!-- App state -->
   <main id="app" class="pointer-events-none min-h-screen opacity-0 transition duration-700 ease-out">
     <div class="mx-auto flex min-h-screen max-w-[1600px] flex-col lg:flex-row">
-      <aside class="glass z-10 w-full border-x-0 border-t-0 p-5 lg:sticky lg:top-0 lg:h-screen lg:w-72 lg:border-b-0 lg:border-l-0">
+      <aside class="glass z-10 w-full border-x-0 border-t-0 p-5 lg:sticky lg:top-0 lg:h-screen lg:w-72 lg:overflow-y-auto lg:border-b-0 lg:border-l-0">
         <div class="flex items-center justify-between lg:block"><div class="flex items-center gap-3"><div class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-indigo-400 to-purple-600 font-display font-extrabold text-white">S</div><div><p class="font-display font-extrabold text-white">Social Sync</p><p class="text-[10px] font-bold tracking-widest text-indigo-300">INTELLIGENCE OS</p></div></div><span class="rounded-full bg-emerald-400/10 px-2 py-1 text-[10px] font-bold text-emerald-300 lg:hidden">LIVE</span></div>
-        <nav class="mt-6 flex gap-2 overflow-x-auto lg:flex-col" aria-label="Dashboard navigation">
+        <nav class="mt-6 flex flex-wrap gap-2 lg:flex-col" aria-label="Dashboard navigation">
           <button data-view="overview" class="nav-item active flex shrink-0 items-center gap-3 rounded-xl border border-transparent px-4 py-3 text-sm font-semibold text-slate-400"><i data-lucide="layout-dashboard" class="h-4 w-4"></i>Overview</button>
           <button data-view="apps" class="nav-item flex shrink-0 items-center gap-3 rounded-xl border border-transparent px-4 py-3 text-sm font-semibold text-slate-400"><i data-lucide="app-window" class="h-4 w-4"></i>Individual Apps</button>
-          <button data-view="threats" class="nav-item flex shrink-0 items-center gap-3 rounded-xl border border-transparent px-4 py-3 text-sm font-semibold text-slate-400"><i data-lucide="shield-alert" class="h-4 w-4 text-rose-300"></i>Threat Analysis</button>
+          <div class="w-full lg:w-auto">
+            <div class="flex items-center gap-1">
+              <button data-view="threats" id="threatNavBtn" class="nav-item flex flex-1 shrink-0 items-center justify-between gap-3 rounded-xl border border-transparent px-4 py-3 text-sm font-semibold text-slate-400">
+                <span class="flex items-center gap-3"><i data-lucide="shield-alert" class="h-4 w-4 text-rose-300"></i>Threat Analysis</span>
+                <i id="threatNavChevron" data-lucide="chevron-down" class="h-4 w-4 text-slate-400 transition-transform duration-200"></i>
+              </button>
+            </div>
+            <div id="threatMenuPanel" class="mt-2 hidden space-y-3 rounded-2xl border border-rose-400/20 bg-rose-500/[.06] p-3.5">
+              <div>
+                <label for="threatApp" class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rose-200"><i data-lucide="smartphone" class="h-3.5 w-3.5 text-rose-300"></i>Threat Platform</label>
+                <select id="threatApp" class="mt-2 w-full cursor-pointer rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 outline-none focus:border-rose-400"></select>
+              </div>
+              <div class="border-t border-white/10 pt-3">
+                <label for="threatCategory" class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rose-200"><i data-lucide="shield" class="h-3.5 w-3.5 text-rose-300"></i>Threat Category</label>
+                <select id="threatCategory" class="mt-2 w-full cursor-pointer rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 outline-none focus:border-rose-400"></select>
+              </div>
+            </div>
+          </div>
         </nav>
         <div class="mt-6 space-y-4 rounded-2xl border border-white/10 bg-white/[.035] p-4">
           <div>
@@ -207,9 +224,9 @@
                 <p class="mt-1 font-display text-xl font-extrabold text-white sm:text-2xl">Threat Analysis</p>
                 <p class="mt-2 max-w-2xl text-xs leading-5 text-slate-400">Filter threat signals from the database by platform, threat category, and geographic region.</p>
               </div>
-              <div class="flex flex-col gap-2 sm:flex-row">
-                <select id="threatApp" class="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-xs font-semibold text-slate-200 outline-none"></select>
-                <select id="threatCategory" class="rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-xs font-semibold text-slate-200 outline-none"></select>
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="threatHeaderSummary" class="rounded-xl border border-rose-400/25 bg-rose-400/10 px-3 py-2 text-xs font-semibold text-rose-200">All Apps · All Threat Categories</span>
+                <button id="resetThreatFilters" type="button" class="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/10">Reset Filters</button>
               </div>
             </div>
           </div>

@@ -4,6 +4,7 @@
   const CHART_COLORS = ['#818cf8', '#a78bfa', '#c084fc', '#22d3ee', '#f472b6'];
   const CHART_TEXT = '#94a3b8';
   const LIVE_INTERVAL_MS = 9000;
+  const STORAGE_KEY = 'socialsync_last_state_v1';
 
   if (window.Chart) {
     Chart.defaults.color = CHART_TEXT;
@@ -123,12 +124,47 @@
     }
   }
 
+  function saveLocalState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        activeView: state.activeView,
+        activeApplication: state.activeApplication,
+        targetAudienceSegment: state.targetAudienceSegment,
+        threatApp: state.threatApp,
+        threatCategory: state.threatCategory,
+        sessionEventsFed: state.sessionEventsFed,
+        lastHeadline: state.lastFeed && state.lastFeed.headline ? state.lastFeed.headline : ''
+      }));
+    } catch (_) { }
+  }
+
+  function loadLocalState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function syncServerState() {
+    const params = new URLSearchParams({
+      view: state.activeView,
+      platform: state.activeApplication,
+      segment: state.targetAudienceSegment,
+      threat_app: state.threatApp,
+      threat_category: state.threatCategory
+    });
+    fetchJson('/api/state?' + params.toString(), { method: 'POST' }).catch(() => { });
+  }
+
   function updateLiveChrome(feedInfo) {
     if (feedInfo) {
       state.lastFeed = feedInfo;
       state.sessionEventsFed += Number(feedInfo.total_events || 0);
       setText('liveFeedText', feedInfo.headline || `+${feedInfo.total_events || 0} live events`);
       flashBadge($('liveFeedBadge'));
+      saveLocalState();
     }
     const dot = $('liveDot');
     if (dot) {
@@ -514,6 +550,12 @@
     const appLabel = state.threatApp === 'all' ? 'ALL APPS' : state.threatApp.toUpperCase();
     setText('threatFilterBadge', `${catLabel} · ${appLabel}`);
 
+    const threatAppEl = $('threatApp');
+    const threatCatEl = $('threatCategory');
+    const appText = threatAppEl && threatAppEl.selectedOptions[0] ? threatAppEl.selectedOptions[0].textContent : 'All Apps';
+    const catText = threatCatEl && threatCatEl.selectedOptions[0] ? threatCatEl.selectedOptions[0].textContent : 'All Threat Categories';
+    setText('threatHeaderSummary', `${appText} · ${catText}`);
+
     const cats = data.category_bars || [];
     upsertChart('threatMatrix', 'threatMatrixChart', {
       type: 'bar',
@@ -637,48 +679,113 @@
       threats: ['Threat Analysis', 'Live threat signal overview from the SQLite database.']
     };
 
+    function setThreatMenuOpen(open) {
+      const panel = $('threatMenuPanel');
+      const chev = $('threatNavChevron');
+      if (panel) panel.classList.toggle('hidden', !open);
+      if (chev) chev.classList.toggle('rotate-180', open);
+    }
+
+    function applyViewChrome(view) {
+      state.activeView = view;
+      document.querySelectorAll('[data-view]').forEach(b => {
+        b.classList.toggle('active', b.dataset.view === view);
+      });
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      const viewEl = $(view);
+      if (viewEl) viewEl.classList.add('active');
+
+      const copy = viewCopy[view] || viewCopy.overview;
+      setText('pageTitle', copy[0]);
+      setText('pageSubtitle', copy[1]);
+      if (view === 'threats') setThreatMenuOpen(true);
+    }
+
+    function activateView(view, shouldFeed) {
+      applyViewChrome(view);
+      saveLocalState();
+      if (!shouldFeed) syncServerState();
+      refreshActiveView(shouldFeed).catch(console.error);
+    }
+
+    state.applyViewChrome = applyViewChrome;
+
     document.querySelectorAll('[data-view]').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
         const view = btn.dataset.view;
-        state.activeView = view;
-        document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-        const viewEl = $(view);
-        if (viewEl) viewEl.classList.add('active');
-
-        const copy = viewCopy[view] || viewCopy.overview;
-        setText('pageTitle', copy[0]);
-        setText('pageSubtitle', copy[1]);
-
-        refreshActiveView(true).catch(console.error);
+        const isChevronClick = e.target && e.target.closest && e.target.closest('#threatNavChevron');
+        if (view === 'threats' && isChevronClick) {
+          const panel = $('threatMenuPanel');
+          const willOpen = panel ? panel.classList.contains('hidden') : true;
+          setThreatMenuOpen(willOpen);
+          return;
+        }
+        if (view === 'threats' && state.activeView === 'threats') {
+          const panel = $('threatMenuPanel');
+          const willOpen = panel ? panel.classList.contains('hidden') : true;
+          setThreatMenuOpen(willOpen);
+          if (willOpen) refreshThreats(true).catch(console.error);
+          return;
+        }
+        activateView(view, true);
       });
     });
 
     if ($('application')) {
       $('application').addEventListener('change', (e) => {
         state.activeApplication = e.target.value;
-        refreshOverviewAndSummary(true).catch(console.error);
+        saveLocalState();
+        if (state.activeView === 'threats') {
+          activateView('overview', true);
+        } else {
+          refreshOverviewAndSummary(true).catch(console.error);
+        }
       });
     }
 
     if ($('audience')) {
       $('audience').addEventListener('change', (e) => {
         state.targetAudienceSegment = e.target.value;
-        refreshOverviewAndSummary(true).catch(console.error);
+        saveLocalState();
+        if (state.activeView === 'threats') {
+          activateView('overview', true);
+        } else {
+          refreshOverviewAndSummary(true).catch(console.error);
+        }
       });
     }
 
     if ($('threatApp')) {
       $('threatApp').addEventListener('change', (e) => {
         state.threatApp = e.target.value;
-        refreshThreats(true).catch(console.error);
+        saveLocalState();
+        if (state.activeView !== 'threats') {
+          activateView('threats', true);
+        } else {
+          refreshThreats(true).catch(console.error);
+        }
       });
     }
 
     if ($('threatCategory')) {
       $('threatCategory').addEventListener('change', (e) => {
         state.threatCategory = e.target.value;
+        saveLocalState();
+        if (state.activeView !== 'threats') {
+          activateView('threats', true);
+        } else {
+          refreshThreats(true).catch(console.error);
+        }
+      });
+    }
+
+    if ($('resetThreatFilters')) {
+      $('resetThreatFilters').addEventListener('click', () => {
+        state.threatApp = 'all';
+        state.threatCategory = 'all';
+        if ($('threatApp')) $('threatApp').value = 'all';
+        if ($('threatCategory')) $('threatCategory').value = 'all';
+        saveLocalState();
         refreshThreats(true).catch(console.error);
       });
     }
@@ -690,6 +797,7 @@
         const target = btn.getAttribute('data-focus-app') || 'global';
         state.activeApplication = target;
         if ($('application')) $('application').value = target;
+        saveLocalState();
         refreshOverviewAndSummary(true).catch(console.error);
       });
     }
@@ -718,11 +826,47 @@
   async function init() {
     bindNavigationAndEntry();
     try {
+      const [serverState] = await Promise.all([
+        fetchJson('/api/state').catch(() => null)
+      ]);
+      const localState = loadLocalState();
+      const restored = serverState || localState || {};
+
+      if (localState && localState.activeView) state.activeView = localState.activeView;
+      else if (restored.view) state.activeView = restored.view;
+
+      if (localState && localState.activeApplication) state.activeApplication = localState.activeApplication;
+      else if (restored.platform) state.activeApplication = restored.platform;
+
+      if (localState && localState.targetAudienceSegment) state.targetAudienceSegment = localState.targetAudienceSegment;
+      else if (restored.segment) state.targetAudienceSegment = restored.segment;
+
+      if (localState && localState.threatApp) state.threatApp = localState.threatApp;
+      else if (restored.threat_app) state.threatApp = restored.threat_app;
+
+      if (localState && localState.threatCategory) state.threatCategory = localState.threatCategory;
+      else if (restored.threat_category) state.threatCategory = restored.threat_category;
+
+      if (localState && Number(localState.sessionEventsFed) > 0) {
+        state.sessionEventsFed = Number(localState.sessionEventsFed);
+      }
+
+      const headline = (restored && restored.last_headline) || (localState && localState.lastHeadline);
+      if (headline) {
+        state.lastFeed = { headline: headline, total_events: 0 };
+        setText('liveFeedText', headline);
+      }
+
+      if (typeof state.applyViewChrome === 'function') {
+        state.applyViewChrome(state.activeView);
+      }
+
       await loadFilters();
       await Promise.all([
         refreshOverviewAndSummary(false),
         refreshThreats(false)
       ]);
+      saveLocalState();
       updateLiveChrome();
     } catch (err) {
       console.error('Failed to initialize Social Sync dashboard from API:', err);

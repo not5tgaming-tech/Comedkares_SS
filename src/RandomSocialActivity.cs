@@ -304,6 +304,34 @@ namespace SocialSync
             int totalEvents = postsAdded + trendsAdded + predictionsAdded + engagementUpdates + threatsAdded;
             string scopeDisplay = (targetPlatform != null) ? Convert.ToString(targetPlatform["name"]) : "Global";
             string segDisplay = string.Equals(segment, "all", StringComparison.OrdinalIgnoreCase) ? "All audiences" : segment;
+            string headline = string.Format("+{0} live events fed ({1} · {2})", totalEvents, scopeDisplay, segDisplay);
+            string ingestedAt = DateTime.UtcNow.ToString("o");
+
+            try
+            {
+                db.Execute(@"CREATE TABLE IF NOT EXISTS ui_state (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );");
+                db.ExecuteNonQuery("INSERT OR REPLACE INTO ui_state (key, value, updated_at) VALUES ('last_headline', ?, ?)", headline, ingestedAt);
+                db.ExecuteNonQuery("INSERT OR REPLACE INTO ui_state (key, value, updated_at) VALUES ('last_view', ?, ?)", view, ingestedAt);
+                if (isThreatView)
+                {
+                    db.ExecuteNonQuery("INSERT OR REPLACE INTO ui_state (key, value, updated_at) VALUES ('threat_app', ?, ?)", platformSlug, ingestedAt);
+                    db.ExecuteNonQuery("INSERT OR REPLACE INTO ui_state (key, value, updated_at) VALUES ('threat_category', ?, ?)", threatType, ingestedAt);
+                }
+                else
+                {
+                    db.ExecuteNonQuery("INSERT OR REPLACE INTO ui_state (key, value, updated_at) VALUES ('platform', ?, ?)", platformSlug, ingestedAt);
+                    db.ExecuteNonQuery("INSERT OR REPLACE INTO ui_state (key, value, updated_at) VALUES ('segment', ?, ?)", segment, ingestedAt);
+                }
+                db.Execute("PRAGMA wal_checkpoint(TRUNCATE);");
+            }
+            catch
+            {
+                // Ignore non-fatal checkpoint or UI state sync contention
+            }
 
             return new Dictionary<string, object>
             {
@@ -316,8 +344,8 @@ namespace SocialSync
                 { "scope", scopeDisplay },
                 { "segment", segDisplay },
                 { "view", view },
-                { "ingested_at", DateTime.UtcNow.ToString("o") },
-                { "headline", string.Format("+{0} live events fed ({1} · {2})", totalEvents, scopeDisplay, segDisplay) }
+                { "ingested_at", ingestedAt },
+                { "headline", headline }
             };
         }
 
