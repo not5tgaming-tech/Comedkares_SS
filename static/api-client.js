@@ -3,7 +3,7 @@
 
   const CHART_COLORS = ['#818cf8', '#a78bfa', '#c084fc', '#22d3ee', '#f472b6'];
   const CHART_TEXT = '#94a3b8';
-  const LIVE_INTERVAL_MS = 9000;
+  const LIVE_INTERVAL_MS = 5000;
   const STORAGE_KEY = 'socialsync_last_state_v1';
 
   if (window.Chart) {

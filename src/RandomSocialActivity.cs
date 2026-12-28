@@ -181,8 +181,8 @@ namespace SocialSync
             db.Execute("BEGIN IMMEDIATE");
             try
             {
-                // 1. Insert 2-3 live posts with platform-weighted topic affinity & staggered realistic timestamps
-                int postBurst = isThreatView ? 1 : (random.Next(2) + 2);
+                // 1. Insert 5 live posts (2 in threat view) with platform-weighted topic affinity & staggered realistic timestamps
+                int postBurst = isThreatView ? 2 : 5;
                 for (int i = 0; i < postBurst; i++)
                 {
                     var plat = PickPlatform(random, targetPlatform, corePlatforms, allPlatforms, i == 0 ? 0.9 : 0.7);
