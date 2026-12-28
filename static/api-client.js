@@ -1,23 +1,10 @@
 (function () {
   'use strict';
 
-  /**
-   * Social Sync demo client.
-   *
-   * - Every request is a read-only GET. There is no ingestion call, no POST,
-   *   and no server-side preference store.
-   * - View + filter choices live only in this browser's localStorage.
-   * - All times are rendered in UTC and labelled as such.
-   * - All data is explicitly presented as synthetic demo data.
-   */
-
   const CHART_COLORS = ['#818cf8', '#a78bfa', '#c084fc', '#22d3ee', '#f472b6'];
-  const THREAT_CHART_COLORS = ['#f43f5e', '#fb923c', '#a78bfa', '#22d3ee', '#34d399', '#f472b6'];
   const CHART_TEXT = '#94a3b8';
-  const REFRESH_INTERVAL_MS = 60000;
-  const HEALTH_INTERVAL_MS = 30000;
-  const STORAGE_KEY = 'socialsync_view_state_v2';
-  const APP_VIEW_TOP_PLATFORMS = 8;
+  const LIVE_INTERVAL_MS = 9000;
+  const STORAGE_KEY = 'socialsync_last_state_v1';
 
   if (window.Chart) {
     Chart.defaults.color = CHART_TEXT;
@@ -30,16 +17,15 @@
     targetAudienceSegment: 'all',
     threatApp: 'all',
     threatCategory: 'all',
-    autoRefresh: true,
+    liveStreamEnabled: true,
     serverOffline: false,
     frozenAt: null,
     requestSeq: 0,
-    refreshTimer: null,
-    healthTimer: null,
+    liveTimer: null,
+    heartbeatTimer: null,
     dashboardEntered: false,
+    lastFeed: null,
     lastDbTotals: null,
-    lastUpdatedAt: null,
-    filtersMeta: null,
     charts: {}
   };
 
@@ -54,6 +40,19 @@
       .replace(/'/g, '&#39;');
   }
 
+  function pluralize(count, singular, plural) {
+    const n = Number(count || 0);
+    return n === 1 ? singular : (plural || singular + 's');
+  }
+
+  function truncateWords(text, maxLen) {
+    const s = String(text || '').trim();
+    if (s.length <= maxLen) return s;
+    const cut = s.slice(0, maxLen);
+    const lastSpace = cut.lastIndexOf(' ');
+    return (lastSpace > maxLen * 0.55 ? cut.slice(0, lastSpace) : cut).replace(/[.,;:!?-]+$/, '') + '…';
+  }
+
   function formatCompact(num) {
     const n = Number(num || 0);
     if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
@@ -62,49 +61,35 @@
     return n.toLocaleString();
   }
 
-  /** UTC clock, always labelled. */
-  function formatUtcClock(dateOrMs) {
-    const d = dateOrMs instanceof Date ? dateOrMs : new Date(dateOrMs || Date.now());
-    return new Intl.DateTimeFormat('en-GB', {
+  function formatLiveClock(date) {
+    return new Intl.DateTimeFormat([], {
       hour: '2-digit',
       minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-      timeZone: 'UTC'
-    }).format(d) + ' UTC';
+      second: '2-digit'
+    }).format(date || new Date());
   }
 
-  function formatRelativeTime(isoStr, nowMs) {
-    if (!isoStr) return 'time unknown';
+  function formatRelativeTime(isoStr) {
+    if (!isoStr) return 'recent';
     const ts = Date.parse(isoStr);
-    if (Number.isNaN(ts)) return 'time unknown';
-    const diffSec = Math.max(0, Math.round(((nowMs || Date.now()) - ts) / 1000));
-    if (diffSec < 20) return 'just now';
+    if (Number.isNaN(ts)) return 'recent';
+    const diffSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (diffSec < 10) return 'just now';
     if (diffSec < 60) return diffSec + 's ago';
     if (diffSec < 3600) return Math.floor(diffSec / 60) + 'm ago';
     if (diffSec < 86400) return Math.floor(diffSec / 3600) + 'h ago';
     return Math.floor(diffSec / 86400) + 'd ago';
   }
 
-  function truncate(text, max) {
-    const s = String(text == null ? '' : text);
-    if (s.length <= max) return s;
-    return s.slice(0, Math.max(0, max - 1)).trimEnd() + '…';
-  }
-
-  async function fetchJson(url) {
-    const res = await fetch(url, {
-      method: 'GET',
+  async function fetchJson(url, options) {
+    const sep = url.indexOf('?') >= 0 ? '&' : '?';
+    const bustUrl = url + sep + '_ts=' + Date.now();
+    const res = await fetch(bustUrl, Object.assign({
       cache: 'no-store',
       headers: { 'Accept': 'application/json' }
-    });
+    }, options || {}));
     if (!res.ok) {
-      let detail = '';
-      try {
-        const body = await res.json();
-        detail = body && body.error ? ' — ' + body.error : '';
-      } catch (_) { /* ignore body parse errors */ }
-      throw new Error('API request failed (' + res.status + '): ' + url + detail);
+      throw new Error('API request failed (' + res.status + '): ' + url);
     }
     return res.json();
   }
@@ -128,7 +113,6 @@
     if (existing && existing.config && existing.config.type === config.type) {
       existing.data.labels = config.data.labels;
       existing.data.datasets = config.data.datasets;
-      existing.options = config.options;
       existing.update('active');
       state.charts[key] = existing;
       return;
@@ -137,51 +121,11 @@
     state.charts[key] = new Chart(el, config);
   }
 
-  function clearChart(key, canvasId) {
-    const el = $(canvasId);
-    if (el && window.Chart) {
-      const existing = Chart.getChart(el);
-      if (existing) existing.destroy();
-    }
-    delete state.charts[key];
-  }
-
-  function setChartEmptyState(canvasId, isEmpty, message) {
-    const el = $(canvasId);
-    if (!el || !el.parentElement) return;
-    const parent = el.parentElement;
-    let empty = parent.querySelector('[data-empty-for="' + canvasId + '"]');
-    if (!empty) {
-      empty = document.createElement('div');
-      empty.className = 'chart-empty';
-      empty.setAttribute('data-empty-for', canvasId);
-      parent.appendChild(empty);
-    }
-    el.style.display = isEmpty ? 'none' : '';
-    if (isEmpty) {
-      empty.textContent = message || 'No matching data for this filter.';
-      empty.style.display = 'flex';
-    } else {
-      empty.style.display = 'none';
-      empty.textContent = '';
-    }
-  }
-
-  function showChart(key, canvasId, config, isEmpty, emptyMessage) {
-    if (isEmpty) {
-      clearChart(key, canvasId);
-      setChartEmptyState(canvasId, true, emptyMessage);
-      return;
-    }
-    setChartEmptyState(canvasId, false);
-    upsertChart(key, canvasId, config);
-  }
-
   function chartOptions(extra) {
     return Object.assign({
       responsive: true,
       maintainAspectRatio: true,
-      animation: { duration: 420 },
+      animation: { duration: 480 },
       plugins: { legend: { labels: { boxWidth: 10, padding: 14 } } }
     }, extra || {});
   }
@@ -203,19 +147,31 @@
         activeApplication: state.activeApplication,
         targetAudienceSegment: state.targetAudienceSegment,
         threatApp: state.threatApp,
-        threatCategory: state.threatCategory
+        threatCategory: state.threatCategory,
+        lastHeadline: state.lastFeed && state.lastFeed.headline ? state.lastFeed.headline : ''
       }));
-    } catch (_) { /* private mode or storage disabled: keep in-memory state */ }
+    } catch (_) { }
   }
 
   function loadLocalState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : null;
-      return parsed && typeof parsed === 'object' ? parsed : {};
+      return raw ? JSON.parse(raw) : null;
     } catch (_) {
-      return {};
+      return null;
     }
+  }
+
+  function syncServerState() {
+    if (state.serverOffline) return;
+    const params = new URLSearchParams({
+      view: state.activeView,
+      platform: state.activeApplication,
+      segment: state.targetAudienceSegment,
+      threat_app: state.threatApp,
+      threat_category: state.threatCategory
+    });
+    fetchJson('/api/state?' + params.toString(), { method: 'POST' }).catch(() => { });
   }
 
   function renderDbStatus(totals) {
@@ -243,18 +199,25 @@
     updateLiveChrome();
   }
 
-  function updateLiveChrome() {
+  function updateLiveChrome(feedInfo) {
+    if (feedInfo) {
+      state.lastFeed = feedInfo;
+      setText('liveFeedText', feedInfo.headline || `+${feedInfo.total_events || 0} live events`);
+      flashBadge($('liveFeedBadge'));
+      saveLocalState();
+    }
+
     const dot = $('liveDot');
     const bar = $('dbStatusBar');
     const feedBtn = $('liveFeedNow');
-    const toggleBtn = $('liveStreamToggle');
 
     if (state.serverOffline) {
       if (dot) dot.className = 'h-2 w-2 rounded-full bg-amber-400';
       if (bar) bar.className = 'h-full w-full rounded-full bg-amber-400 transition-all duration-300';
       if (feedBtn) feedBtn.classList.add('opacity-50', 'cursor-not-allowed');
-      setText('liveStatus', `Server unreachable · retrying (${formatUtcClock(state.frozenAt || new Date())})`);
-      setText('liveFeedText', `Offline · frozen at ${formatUtcClock(state.frozenAt || new Date())}`);
+      const frozenClock = formatLiveClock(state.frozenAt || new Date());
+      setText('liveStatus', `Server Offline · Frozen (${frozenClock})`);
+      setText('liveFeedText', `Counts frozen at ${frozenClock}`);
       return;
     }
 
@@ -262,23 +225,30 @@
     if (feedBtn) feedBtn.classList.remove('opacity-50', 'cursor-not-allowed');
 
     if (dot) {
-      dot.className = state.autoRefresh
+      dot.className = state.liveStreamEnabled
         ? 'h-2 w-2 animate-pulse rounded-full bg-emerald-400'
         : 'h-2 w-2 rounded-full bg-amber-400';
     }
-    if (toggleBtn) toggleBtn.setAttribute('aria-pressed', String(state.autoRefresh));
-    const modeLabel = state.autoRefresh ? 'Auto-refresh on' : 'Auto-refresh off';
-    setText('liveStatus', `${modeLabel} · ${formatUtcClock(new Date())}`);
-    if (state.lastUpdatedAt) {
-      setText('liveFeedText', `Synthetic demo · updated ${formatUtcClock(state.lastUpdatedAt)}`);
-    } else {
-      setText('liveFeedText', 'Synthetic demo data');
-    }
+    const modeLabel = state.liveStreamEnabled ? 'Live Feed' : 'Stream Paused';
+    setText('liveStatus', `${modeLabel} · ${formatLiveClock(new Date())}`);
+  }
+
+  async function ingestLiveFeed(context) {
+    const view = (context && context.view) || state.activeView;
+    const isThreatView = view === 'threats';
+    const params = new URLSearchParams({
+      platform: isThreatView ? state.threatApp : state.activeApplication,
+      segment: isThreatView ? 'all' : state.targetAudienceSegment,
+      view: view,
+      threat_type: isThreatView ? state.threatCategory : 'all'
+    });
+    const feed = await fetchJson('/api/live-feed?' + params.toString(), { method: 'POST' });
+    updateLiveChrome(feed);
+    return feed;
   }
 
   async function loadFilters() {
     const meta = await fetchJson('/api/filters');
-    state.filtersMeta = meta;
 
     const appOptions = [{ value: 'global', label: 'Worldwide overview' }].concat(
       (meta.platforms || []).map(p => ({ value: p.slug, label: p.name }))
@@ -297,36 +267,31 @@
       (meta.threat_types || []).map(t => ({ value: t.type, label: t.label }))
     );
     populateSelect($('threatCategory'), threatCatOptions, state.threatCategory);
-
-    // Whatever the browser actually selected is now the source of truth. This
-    // also repairs stale localStorage values that no longer exist server-side.
-    state.activeApplication = $('application') ? $('application').value : 'global';
-    state.targetAudienceSegment = $('audience') ? $('audience').value : 'all';
-    state.threatApp = $('threatApp') ? $('threatApp').value : 'all';
-    state.threatCategory = $('threatCategory') ? $('threatCategory').value : 'all';
   }
 
-  function scopePhrase(overview) {
-    return overview.scope === 'global' ? 'across all platforms' : `on ${overview.scope_label}`;
-  }
-
-  async function refreshOverviewAndSummary() {
+  async function refreshOverviewAndSummary(shouldFeed) {
     if (state.serverOffline) {
       return probeServerHealth();
     }
     const seq = ++state.requestSeq;
     try {
+      if (shouldFeed) {
+        await ingestLiveFeed({ view: state.activeView });
+      }
+      if (seq !== state.requestSeq) return;
+
       const params = new URLSearchParams({
         platform: state.activeApplication,
         segment: state.targetAudienceSegment
       });
+
       const [overview, summary] = await Promise.all([
         fetchJson('/api/analytics/overview?' + params.toString()),
         fetchJson('/api/summary?' + params.toString())
       ]);
+
       if (seq !== state.requestSeq) return;
       exitOfflineFreeze();
-      state.lastUpdatedAt = new Date();
       renderOverview(overview, summary);
     } catch (err) {
       enterOfflineFreeze();
@@ -336,59 +301,47 @@
 
   function renderOverview(overview, summary) {
     const k = overview.kpis || {};
-    const cyber = (summary && summary.cyber_layer) || {};
-    const scopeLabel = overview.scope_label || 'Worldwide';
-    const segmentLabel = overview.segment_label || 'All audiences';
-    const postCount = Number(k.post_count || 0);
-    const trendCount = Number(k.trend_count || 0);
+    const sk = summary.kpis || {};
+    const dbTotals = overview.db_totals || summary.db_totals || {};
+    const cyber = summary.cyber_layer || {};
+
+    const postCnt = Number(k.post_count || 0);
+    const trendCnt = Number(k.trend_count || 0);
+    const postWord = pluralize(postCnt, 'post');
+    const trendWord = pluralize(trendCnt, 'trend');
+
+    if (state.activeView === 'overview') {
+      const isDefaultScope = overview.scope === 'global' && overview.segment === 'all';
+      setText('pageTitle', isDefaultScope ? 'Worldwide Intelligence' : `${overview.scope_label} · ${overview.segment_label}`);
+    }
 
     if (state.activeView === 'apps') {
-      setText('pageSubtitle', `Per-platform view · ${scopeLabel} · ${segmentLabel} — ${postCount.toLocaleString()} posts · ${trendCount} active trends. Synthetic demo data.`);
-    } else {
-      setText('pageSubtitle', `Showing ${scopeLabel} · ${segmentLabel} — ${postCount.toLocaleString()} posts · ${trendCount} active trends. Synthetic demo data.`);
+      setText('pageSubtitle', `Live feed · ${overview.scope_label} · ${overview.segment_label} (${postCnt.toLocaleString()} ${postWord} · ${trendCnt} ${trendWord}).`);
+    } else if (state.activeView !== 'threats') {
+      setText('pageSubtitle', `Showing ${overview.scope_label} · ${overview.segment_label} (${postCnt.toLocaleString()} ${postWord} · ${trendCnt} ${trendWord}).`);
     }
 
-    const appsBadge = $('appsScopeBadge');
-    if (appsBadge) appsBadge.textContent = `SYNTHETIC DEMO · ${scopeLabel} · ${segmentLabel}`;
-
-    const appsSubtitle = $('appsHeaderSubtitle');
-    if (appsSubtitle) {
-      const totalPlatforms = state.filtersMeta && state.filtersMeta.platforms ? state.filtersMeta.platforms.length : 30;
-      const shown = (overview.app_cards || []).length;
-      if (overview.scope === 'global') {
-        appsSubtitle.textContent = shown
-          ? `Top ${shown} platforms by post interactions in this audience (of ${totalPlatforms} in the dataset). Focus an app to restrict every view to it.`
-          : 'No platforms have matching activity for this audience.';
-      } else {
-        appsSubtitle.textContent = `Focused on ${scopeLabel}. Choose “Worldwide overview” under Platform scope to compare the top ${APP_VIEW_TOP_PLATFORMS} platforms.`;
-      }
-    }
+    setText('appsScopeBadge', `LIVE · ${overview.scope_label} · ${overview.segment_label}`);
 
     const kpiPoints = $('kpiPoints');
-    if (kpiPoints) kpiPoints.innerHTML = `${postCount.toLocaleString()}<span class="text-sm text-violet-300"> posts</span>`;
+    if (kpiPoints) kpiPoints.innerHTML = `${postCnt.toLocaleString()}<span class="text-sm text-violet-300"> ${postWord}</span>`;
 
     const kpiTrends = $('kpiTrends');
-    if (kpiTrends) kpiTrends.innerHTML = `${trendCount.toLocaleString()}<span class="text-sm text-indigo-300"> active trends</span>`;
+    if (kpiTrends) kpiTrends.innerHTML = `${trendCnt.toLocaleString()}<span class="text-sm text-indigo-300"> ${trendWord}</span>`;
 
     const kpiConf = $('kpiConfidence');
-    if (kpiConf) {
-      kpiConf.innerHTML = Number(k.forecast_count || 0) > 0
-        ? `${Number(k.confidence_pct || 0).toFixed(1)}%<span class="text-sm text-emerald-300"> avg forecast conf.</span>`
-        : `—<span class="text-sm text-slate-400"> no active forecasts</span>`;
-    }
+    if (kpiConf) kpiConf.innerHTML = `${Number(k.confidence_pct || 0).toFixed(1)}%<span class="text-sm text-emerald-300"> calibrated</span>`;
 
-    setText('popularityTitle', `${scopeLabel} · ${segmentLabel} engagement mix`);
-    setText('popularitySubtitle', overview.scope === 'global'
-      ? 'Share of posts by platform (top 8 + other)'
-      : 'Share of posts by region');
-    setText('categoryTitle', `${segmentLabel} category demand ${scopePhrase(overview)}`);
-    setText('compareTitle', `${scopeLabel} · likes + shares vs comments`);
-    setText('audienceLabel', `${scopeLabel} · ${segmentLabel}`);
+    setText('popularityTitle', `${overview.scope_label} · ${overview.segment_label} engagement mix`);
+    setText('popularitySubtitle', overview.scope === 'global' ? 'App Market Share (Pie)' : 'Regional Share (Pie)');
+    setText('categoryTitle', `${overview.segment_label} category demand on ${overview.scope_label}`);
+    setText('compareTitle', `${overview.scope_label} · Likes & Shares vs Comments`);
+    setText('audienceLabel', `${overview.scope_label} · ${overview.segment_label}`);
 
-    /* ---------------- popularity doughnut ---------------- */
+    // Doughnut chart
     const popRows = overview.popularity_chart || [];
     const popTotal = popRows.reduce((acc, r) => acc + Number(r.post_count || 0), 0);
-    showChart('popularity', 'popularityChart', {
+    upsertChart('popularity', 'popularityChart', {
       type: 'doughnut',
       data: {
         labels: popRows.map(r => r.label),
@@ -418,11 +371,11 @@
           }
         }
       })
-    }, popRows.length === 0, 'No posts match this platform and audience combination, so there is no engagement mix to show.');
+    });
 
-    /* ---------------- category demand bar ---------------- */
+    // Category demand bar chart
     const catRows = overview.category_chart || [];
-    showChart('category', 'categoryChart', {
+    upsertChart('category', 'categoryChart', {
       type: 'bar',
       data: {
         labels: catRows.map(r => r.label),
@@ -442,7 +395,7 @@
             callbacks: {
               label: item => {
                 const g = Number((item.dataset.growths || [])[item.dataIndex] || 0);
-                const gTxt = g !== 0 ? ` · ${g >= 0 ? '+' : ''}${g.toFixed(1)}% avg trend growth` : '';
+                const gTxt = g !== 0 ? ` · ${g >= 0 ? '+' : ''}${g.toFixed(1)}% avg momentum` : '';
                 return ` ${Number(item.raw).toLocaleString()} posts${gTxt}`;
               }
             }
@@ -453,16 +406,16 @@
           y: { grid: { color: 'rgba(255,255,255,.06)' }, border: { display: false }, beginAtZero: true, ticks: { precision: 0 } }
         }
       })
-    }, catRows.length === 0, 'No posts match this filter, so no categories are available.');
+    });
 
-    /* ---------------- compare chart ---------------- */
+    // Compare chart (Likes & Shares vs Comments)
     const compRows = overview.compare_chart || [];
-    showChart('compare', 'compareChart', {
+    upsertChart('compare', 'compareChart', {
       type: 'bar',
       data: {
         labels: compRows.map(r => r.label),
         datasets: [
-          { label: 'Likes + shares', data: compRows.map(r => Number(r.amplification || 0)), backgroundColor: '#818cf8', borderRadius: 7, borderSkipped: false },
+          { label: 'Likes & Shares', data: compRows.map(r => Number(r.amplification || 0)), backgroundColor: '#818cf8', borderRadius: 7, borderSkipped: false },
           { label: 'Comments', data: compRows.map(r => Number(r.conversations || 0)), backgroundColor: '#c084fc', borderRadius: 7, borderSkipped: false }
         ]
       },
@@ -472,61 +425,43 @@
           y: { grid: { color: 'rgba(255,255,255,.06)' }, border: { display: false }, beginAtZero: true, ticks: { callback: v => formatCompact(v) } }
         }
       })
-    }, compRows.length === 0, 'No posts match this filter, so there is no engagement breakdown to show.');
+    });
 
-    /* ---------------- category activity bars ---------------- */
+    // Category bars
     const maxPosts = Math.max(1, ...catRows.map(r => Number(r.post_count || 0)));
     const catBarsEl = $('categoryBars');
     if (catBarsEl) {
-      catBarsEl.innerHTML = catRows.length === 0
-        ? '<p class="text-xs leading-5 text-slate-400">No category activity matches this filter.</p>'
-        : catRows.map(r => {
-            const cnt = Number(r.post_count || 0);
-            const pct = cnt > 0 ? Math.max(6, Math.round((cnt / maxPosts) * 100)) : 0;
-            const growthVal = Number(r.avg_growth || 0);
-            const growthTag = growthVal !== 0 ? ` · ${growthVal >= 0 ? '+' : ''}${growthVal.toFixed(1)}% trend growth` : '';
-            return `<div>
-              <div class="mb-2 flex justify-between gap-3 text-xs font-semibold">
-                <span class="text-slate-300">${escapeHtml(r.label)}</span>
-                <span class="text-right text-violet-300">${cnt.toLocaleString()} posts${escapeHtml(growthTag)}</span>
-              </div>
-              <div class="h-2 overflow-hidden rounded-full bg-slate-800">
-                <div class="progress-fill h-full rounded-full transition-all duration-500" style="width:${pct}%"></div>
-              </div>
-            </div>`;
-          }).join('');
+      catBarsEl.innerHTML = catRows.map(r => {
+        const cnt = Number(r.post_count || 0);
+        const pct = cnt > 0 ? Math.max(6, Math.round((cnt / maxPosts) * 100)) : 0;
+        const growthVal = Number(r.avg_growth || 0);
+        const growthTag = growthVal !== 0 ? ` · ${growthVal >= 0 ? '+' : ''}${growthVal.toFixed(1)}%` : '';
+        return `<div>
+          <div class="mb-2 flex justify-between text-xs font-semibold">
+            <span class="text-slate-300">${escapeHtml(r.label)}</span>
+            <span class="text-violet-300">${cnt.toLocaleString()} ${pluralize(cnt, 'post')} (${pct}%${growthTag})</span>
+          </div>
+          <div class="h-2 overflow-hidden rounded-full bg-slate-800">
+            <div class="progress-fill h-full rounded-full transition-all duration-500" style="width:${pct}%"></div>
+          </div>
+        </div>`;
+      }).join('');
     }
 
-    /* ---------------- highlights ---------------- */
+    // Database highlights
+    const sent = k.sentiment || summary.sentiment_breakdown || {};
     const topPop = popRows[0];
     const topTopic = catRows[0];
     const sp = overview.sampled_post;
+    const isLiveSample = sp && String(sp.id || '').startsWith('random_');
+    const postTimeLabel = sp ? (isLiveSample ? `LIVE · ${formatRelativeTime(sp.created_at || sp.published_at)}` : formatRelativeTime(sp.published_at)) : '';
+    const topPopCnt = topPop ? Number(topPop.post_count || 0) : 0;
     const insights = [
-      [
-        overview.scope === 'global' ? 'Leading platform' : 'Leading region',
-        topPop
-          ? `${topPop.label} (${Number(topPop.volume || 0).toLocaleString()} interactions · ${Number(topPop.post_count || 0).toLocaleString()} posts)`
-          : 'No posts for this filter',
-        'text-pink-300'
-      ],
-      [
-        'Sentiment & top category',
-        postCount > 0 && topTopic
-          ? (() => {
-              const catSent = topTopic.sentiment || { positive: 0, neutral: 0, negative: 0 };
-              const catPosts = Number(topTopic.post_count || 0);
-              return `${topTopic.label} · ${Number(catSent.positive || 0)} positive / ${Number(catSent.neutral || 0)} neutral / ${Number(catSent.negative || 0)} negative (${catPosts.toLocaleString()} ${catPosts === 1 ? 'post' : 'posts'} in this category)`;
-            })()
-          : 'No posts for this filter',
-        'text-emerald-300'
-      ],
+      [`Leading ${overview.scope === 'global' ? 'platform' : 'region'}`, topPop ? `${topPop.label} (${Number(topPop.volume || 0).toLocaleString()} interactions · ${topPopCnt} ${pluralize(topPopCnt, 'post')})` : 'N/A', 'text-pink-300'],
+      ['Sentiment & top topic', `${topTopic ? topTopic.label : 'General'} · ${Number(sent.positive || 0)} positive / ${Number(sent.neutral || 0)} neutral / ${Number(sent.negative || 0)} negative`, 'text-emerald-300'],
       sp
-        ? [
-            `Sampled post · ${sp.platform_name} · ${sp.city} · ${formatRelativeTime(sp.published_at)}`,
-            `“${truncate(sp.text, 280)}” — ${sp.author_name} (${Number(sp.likes || 0).toLocaleString()} likes · ${Number(sp.comments || 0).toLocaleString()} comments · ${sp.sentiment} tone)`,
-            'text-violet-300'
-          ]
-        : ['Sampled post', 'No published posts match this filter', 'text-violet-300']
+        ? [`Sampled DB post (${sp.platform_name} · ${sp.city} · ${postTimeLabel})`, `${sp.author_name}: "${truncateWords(sp.text, 96)}" (${sp.likes} likes · ${sp.comments} comments)`, 'text-violet-300']
+        : ['Sampled DB post', 'No matching posts for this filter', 'text-violet-300']
     ];
     const quickEl = $('quickInsights');
     if (quickEl) {
@@ -538,51 +473,42 @@
       ).join('');
     }
 
-    /* ---------------- predictions & suggestions ---------------- */
+    // Live-fed predictions & suggestions
     const preds = overview.predictions || [];
     const tilesEl = $('predictionTiles');
     if (tilesEl) {
-      tilesEl.innerHTML = preds.length === 0
-        ? '<p class="text-xs leading-5 text-slate-400 sm:col-span-3">No active forecasts match this filter. Forecasts cover non-expired trends whose target date is today or later (UTC).</p>'
-        : preds.map(p => {
-            const g = Number(p.growth_percent || 0);
-            const sign = g >= 0 ? '+' : '';
-            const confPct = Math.round(Number(p.confidence || 0) * 100);
-            const dirCls = p.direction === 'down'
-              ? 'border-amber-400/20 bg-amber-400/[.055]'
-              : p.direction === 'stable'
-                ? 'border-cyan-400/20 bg-cyan-400/[.055]'
-                : 'border-emerald-400/20 bg-emerald-400/[.055]';
-            const badgeCls = p.direction === 'down'
-              ? 'bg-amber-400/15 text-amber-300'
-              : p.direction === 'stable'
-                ? 'bg-cyan-400/15 text-cyan-300'
-                : 'bg-emerald-400/15 text-emerald-300';
-            return `<div class="rounded-xl border ${dirCls} p-3 transition duration-300" title="${escapeHtml(p.explanation || '')}">
-              <span class="rounded-full px-2 py-1 text-[10px] font-bold ${badgeCls}">${sign}${g.toFixed(1)}% · ${escapeHtml(p.direction)} · ${Number(p.horizon_days || 0)}d</span>
-              <p class="mt-3 text-sm font-bold text-white">${escapeHtml(p.trend_name)}</p>
-              <p class="mt-1 text-xs leading-5 text-slate-300">${escapeHtml(p.platform_name)} · ${escapeHtml(p.city)}</p>
-              <p class="mt-0.5 text-[11px] text-slate-400">${confPct}% confidence · target ${escapeHtml(p.target_date || 'n/a')}</p>
-            </div>`;
-          }).join('');
+      tilesEl.innerHTML = preds.map(p => {
+        const g = Number(p.growth_percent || 0);
+        const sign = g >= 0 ? '+' : '';
+        const dirCls = p.direction === 'down'
+          ? 'border-amber-400/20 bg-amber-400/[.055]'
+          : p.direction === 'stable'
+            ? 'border-cyan-400/20 bg-cyan-400/[.055]'
+            : 'border-emerald-400/20 bg-emerald-400/[.055]';
+        const badgeCls = p.direction === 'down'
+          ? 'bg-amber-400/15 text-amber-300'
+          : p.direction === 'stable'
+            ? 'bg-cyan-400/15 text-cyan-300'
+            : 'bg-emerald-400/15 text-emerald-300';
+        return `<div class="rounded-xl border ${dirCls} p-3 transition duration-300">
+          <span class="rounded-full px-2 py-1 text-[10px] font-bold ${badgeCls}">${sign}${g.toFixed(1)}% · ${escapeHtml(p.direction)} (${p.horizon_days}d)</span>
+          <p class="mt-3 text-sm font-bold text-white">${escapeHtml(p.trend_name)}</p>
+          <p class="mt-1 text-xs leading-5 text-slate-300">${escapeHtml(p.platform_name)} · ${Math.round(Number(p.confidence || 0) * 100)}% conf</p>
+        </div>`;
+      }).join('');
     }
 
     const topPred = preds[0];
-    let suggestion = 'No active forecasts match the current filter. Try a wider platform scope or a different audience segment.';
-    let planItems = ['Platform scope and audience filters are applied to every chart, forecast and threat count in this view.'];
-    if (topPred) {
-      const g = Number(topPred.growth_percent || 0);
-      const sign = g >= 0 ? '+' : '';
-      const confPct = Math.round(Number(topPred.confidence || 0) * 100);
-      suggestion = `${topPred.trend_name} on ${topPred.platform_name} (${topPred.city}) is the strongest active opportunity in this view: forecast ${sign}${g.toFixed(1)}% over ${Number(topPred.horizon_days || 0)} days at ${confPct}% confidence. ${topPred.explanation || ''}`.trim();
-      planItems = [
-        `Focus channel: ${topPred.platform_name} · ${topPred.city} (${topPred.region})`,
-        `Peak posting window for this view: ${overview.peak_window || 'not enough matching posts yet'}`,
-        `Signal: ${topPred.topic} — “${topPred.trend_name}” · ${confPct}% confidence`,
-        `Forecast: ${sign}${g.toFixed(1)}% over ${Number(topPred.horizon_days || 0)} days (target ${topPred.target_date}) · ${topPred.model_version}`
-      ];
-    }
-    setText('suggestionText', suggestion);
+    const totalInteractions = Number(k.total_interactions || 0);
+    setText('suggestionText', topPred
+      ? `${topPred.trend_name} on ${topPred.platform_name} (${topPred.city}) shows ${Number(topPred.growth_percent || 0).toFixed(1)}% momentum across ${totalInteractions.toLocaleString()} interactions — ${topPred.explanation}`
+      : 'No matching forecasts for the active filter.');
+
+    const planItems = topPred ? [
+      `Focus channel: ${topPred.platform_name} · ${topPred.city} (${topPred.region})`,
+      `Signal: ${topPred.topic} · ${String(topPred.prediction_type || '').replace('_', ' ')} (${Math.round(Number(topPred.confidence || 0) * 100)}% conf)`,
+      `Peak window: ${overview.peak_window || 'N/A'} · ${topPred.model_version}`
+    ] : ['Adjust filter scope to inspect platform predictions.'];
     const planEl = $('audiencePlan');
     if (planEl) {
       planEl.innerHTML = planItems.map(item =>
@@ -590,98 +516,92 @@
       ).join('');
     }
 
-    /* ---------------- threat snapshot ---------------- */
-    const riskBadge = $('ovThreatRiskLevel');
-    if (riskBadge) {
-      riskBadge.textContent = `${cyber.risk_level || 'LOW'} RISK`;
-      riskBadge.title = `Threat score ${Number(cyber.threat_score || 0)}/100 from ${Number(cyber.scored_signals || 0)} scored signals (false positives excluded). See “About this data” for the weighting.`;
-    }
+    // Overview Threat Snapshot
     setText('ovHighRiskClusters', Number(cyber.high_risk_clusters || 0).toLocaleString());
     setText('ovPhishingSignals', Number(cyber.phishing_signals || 0).toLocaleString());
     setText('ovBotCoordination', Number(cyber.bot_coordination || 0).toLocaleString());
+    setText('ovThreatRiskLevel', (cyber.risk_level || 'LOW') + ' RISK');
     setText('ovThreatScore', Number(cyber.threat_score || 0));
 
     const sigEl = $('ovPrioritySignals');
     if (sigEl) {
       const sigs = cyber.priority_signals || [];
-      sigEl.innerHTML = sigs.length === 0
-        ? '<p class="text-xs text-slate-400 sm:col-span-2">No threat signals match the current platform and audience.</p>'
-        : sigs.map(s => {
-            const sev = String(s.severity || 'low').toUpperCase();
-            const sevCls = sev === 'CRITICAL' ? 'text-rose-300' : sev === 'HIGH' ? 'text-orange-300' : sev === 'MEDIUM' ? 'text-amber-300' : 'text-violet-300';
-            return `<div class="flex items-center justify-between gap-2 rounded-lg bg-white/[.035] px-3 py-2" title="${escapeHtml(s.type_label || s.type)} · ${escapeHtml(s.status)} · detected ${escapeHtml(s.detected_at)}">
-              <span class="truncate text-xs text-slate-300">${escapeHtml(s.title)} <span class="text-slate-500">(${escapeHtml(s.platform_name)} · ${escapeHtml(s.status)})</span></span>
-              <span class="shrink-0 text-[10px] font-bold ${sevCls}">${escapeHtml(sev)}</span>
-            </div>`;
-          }).join('');
+      sigEl.innerHTML = sigs.map(s => {
+        const sev = String(s.severity || 'low').toUpperCase();
+        const sevCls = sev === 'CRITICAL' ? 'text-rose-300' : sev === 'HIGH' ? 'text-orange-300' : sev === 'MEDIUM' ? 'text-amber-300' : 'text-violet-300';
+        const isFresh = String(s.id || '').startsWith('randomthreat_');
+        return `<div class="flex items-center justify-between gap-2 rounded-lg bg-white/[.035] px-3 py-2">
+          <span class="truncate text-xs text-slate-300">${isFresh ? '<span class="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400"></span>' : ''}${escapeHtml(s.title)} (${escapeHtml(s.platform_name)})</span>
+          <span class="shrink-0 text-[10px] font-bold ${sevCls}">${escapeHtml(sev)}</span>
+        </div>`;
+      }).join('');
     }
 
-    /* ---------------- individual app cards ---------------- */
+    // Individual Apps cards & forecast chart
     const appCardsEl = $('appCards');
     if (appCardsEl) {
       const cards = overview.app_cards || [];
-      if (cards.length === 0) {
-        appCardsEl.innerHTML = '<div class="glass rounded-2xl p-6 text-sm text-slate-400 md:col-span-2">No platform activity matches this filter. Try another audience segment or platform scope.</div>';
+      appCardsEl.className = cards.length === 1 ? 'grid gap-5 grid-cols-1' : 'grid gap-5 md:grid-cols-2';
+      const corePostsSum = cards.reduce((acc, c) => acc + Number(c.post_count || 0), 0);
+      const totalDbPosts = Number(dbTotals.posts || sk.total_posts || 0);
+      if (cards.length > 1 && totalDbPosts > corePostsSum) {
+        setText('appsScopeSummary', `Core ${cards.length} platforms (${corePostsSum.toLocaleString()} of ${totalDbPosts.toLocaleString()} total DB posts across 30 tracked platforms).`);
       } else {
-        appCardsEl.innerHTML = cards.map(c => {
-          const advice = (c.advice || []).map(item =>
-            `<li class="flex gap-2"><span class="text-violet-300">•</span><span>${escapeHtml(item)}</span></li>`
-          ).join('');
-          const isFocused = state.activeApplication === c.slug;
-          const focusLabel = isFocused ? 'Show All' : 'Focus App';
-          const focusTarget = isFocused ? 'global' : c.slug;
-          const boomGrowth = Number(c.top_growth || 0);
-          const boomHasTrend = c.booming_trend && c.booming_trend !== 'No active trend';
-          const boomLine = `${escapeHtml(c.booming_trend || 'No active trend')}${boomHasTrend ? ` (${boomGrowth >= 0 ? '+' : ''}${boomGrowth.toFixed(1)}% growth)` : ''}`;
-          return `<article class="glass glow-border flex flex-col rounded-2xl p-5 transition duration-300 hover:-translate-y-1">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-3">
-                <div class="rounded-xl border border-white/10 bg-white/5 p-2.5 text-indigo-300">
-                  <i data-lucide="${escapeHtml(c.icon || 'globe')}" class="h-5 w-5"></i>
-                </div>
-                <div>
-                  <h3 class="font-display text-lg font-extrabold text-white">${escapeHtml(c.name)}</h3>
-                  <p class="text-xs text-violet-300">${escapeHtml(c.category)} · ${Number(c.post_count || 0).toLocaleString()} posts</p>
-                </div>
-              </div>
-              <div class="flex items-center gap-2">
-                <button type="button" data-focus-app="${escapeHtml(focusTarget)}" class="rounded-lg border border-violet-400/30 bg-violet-400/10 px-2.5 py-1 text-[10px] font-bold text-violet-200 transition hover:bg-violet-400/20">${focusLabel}</button>
-                <span class="inline-flex items-center gap-1 rounded-full bg-indigo-400/10 px-2 py-1 text-[10px] font-bold text-indigo-200">DEMO</span>
-              </div>
-            </div>
-            <div class="mt-5 space-y-3">
-              <div class="rounded-xl bg-white/[.035] p-3" title="Busiest two-hour UTC window for this platform within the selected audience.">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Peak activity window (UTC)</p>
-                <p class="mt-1 text-sm font-semibold text-slate-200">${escapeHtml(c.peak_time || 'Not enough data')}</p>
-              </div>
-              <div class="rounded-xl bg-white/[.035] p-3">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Top trend topic</p>
-                <p class="mt-1 text-sm font-semibold text-slate-200">${escapeHtml(c.top_topic || 'No matching topics')}</p>
-              </div>
-              <div class="rounded-xl border border-emerald-400/15 bg-emerald-400/[.05] p-3">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Fastest-rising trend</p>
-                <p class="mt-1 text-sm font-semibold text-emerald-100">${boomLine}</p>
-              </div>
-            </div>
-            <p class="mt-4 text-xs text-indigo-200">${Number(c.interactions || 0).toLocaleString()} post interactions · ${formatCompact(c.trend_volume || 0)} active trend volume</p>
-            <div class="mt-4 border-t border-white/10 pt-4">
-              <p class="text-xs font-bold uppercase tracking-wider text-violet-300">Suggested actions</p>
-              <ul class="mt-2 space-y-1.5 text-xs leading-5 text-slate-400">${advice}</ul>
-            </div>
-          </article>`;
-        }).join('');
+        setText('appsScopeSummary', `Database metrics and predictive trajectories for ${overview.scope_label} (${overview.segment_label}).`);
       }
+      appCardsEl.innerHTML = cards.map(c => {
+        const cPosts = Number(c.post_count || 0);
+        const advice = (c.advice || []).map(item =>
+          `<li class="flex gap-2"><span class="text-violet-300">•</span>${escapeHtml(item)}</li>`
+        ).join('');
+        const isFocused = state.activeApplication === c.slug;
+        const focusLabel = isFocused ? 'Show All' : 'Focus App';
+        const focusTarget = isFocused ? 'global' : c.slug;
+        return `<article class="glass glow-border flex flex-col rounded-2xl p-5 transition duration-300 hover:-translate-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+              <div class="rounded-xl border border-white/10 bg-white/5 p-2.5 text-indigo-300">
+                <i data-lucide="${escapeHtml(c.icon || 'globe')}" class="h-5 w-5"></i>
+              </div>
+              <div>
+                <h3 class="font-display text-lg font-extrabold text-white">${escapeHtml(c.name)}</h3>
+                <p class="text-xs text-violet-300">${escapeHtml(c.category)} · ${cPosts.toLocaleString()} ${pluralize(cPosts, 'post')}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-focus-app="${escapeHtml(focusTarget)}" class="rounded-lg border border-violet-400/30 bg-violet-400/10 px-2.5 py-1 text-[10px] font-bold text-violet-200 transition hover:bg-violet-400/20">${focusLabel}</button>
+              <span class="inline-flex items-center gap-1 rounded-full bg-indigo-400/10 px-2 py-1 text-[10px] font-bold text-indigo-200"><span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>LIVE</span>
+            </div>
+          </div>
+          <div class="mt-5 space-y-3">
+            <div class="rounded-xl bg-white/[.035] p-3">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Peak activity window</p>
+              <p class="mt-1 text-sm font-semibold text-slate-200">${escapeHtml(c.peak_time || 'N/A')}</p>
+            </div>
+            <div class="rounded-xl bg-white/[.035] p-3">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Top observed topic</p>
+              <p class="mt-1 text-sm font-semibold text-slate-200">${escapeHtml(c.top_topic || 'N/A')}</p>
+            </div>
+            <div class="rounded-xl border border-emerald-400/15 bg-emerald-400/[.05] p-3">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Fastest rising trend</p>
+              <p class="mt-1 text-sm font-semibold text-emerald-100">${escapeHtml(c.booming_trend || 'N/A')} (${Number(c.top_growth || 0) >= 0 ? '+' : ''}${Number(c.top_growth || 0).toFixed(1)}%)</p>
+            </div>
+          </div>
+          <p class="mt-4 text-xs text-indigo-200">${Number(c.interactions || 0).toLocaleString()} post interactions · ${formatCompact(c.trend_volume || 0)} trend volume</p>
+          <div class="mt-4 border-t border-white/10 pt-4">
+            <p class="text-xs font-bold uppercase tracking-wider text-violet-300">Database intelligence signals</p>
+            <ul class="mt-2 space-y-1.5 text-xs leading-5 text-slate-400">${advice}</ul>
+          </div>
+        </article>`;
+      }).join('');
     }
 
-    /* ---------------- forecast chart ---------------- */
     const fc = overview.forecast_chart || { labels: [], datasets: [] };
-    const fcLabels = fc.labels || [];
-    const fcDatasets = fc.datasets || [];
-    showChart('forecast', 'forecastChart', {
+    upsertChart('forecast', 'forecastChart', {
       type: 'line',
       data: {
-        labels: fcLabels,
-        datasets: fcDatasets.map((ds, idx) => {
+        labels: fc.labels || [],
+        datasets: (fc.datasets || []).map((ds, idx) => {
           const color = ds.color || CHART_COLORS[idx % CHART_COLORS.length];
           return {
             label: ds.label,
@@ -698,7 +618,7 @@
             segment: {
               borderDash: ctx => (ctx.p0DataIndex >= 1 ? [6, 4] : undefined)
             },
-            pointRadius: ctx => (ctx.dataIndex === 0 ? 5 : ctx.dataIndex === fcLabels.length - 1 ? 4 : 2.5),
+            pointRadius: ctx => (ctx.dataIndex === 0 ? 5 : ctx.dataIndex === (fc.labels || []).length - 1 ? 4 : 2.5),
             pointHoverRadius: 6,
             pointBackgroundColor: color,
             pointBorderColor: '#0f172a',
@@ -731,19 +651,24 @@
           y: { grid: { color: 'rgba(255,255,255,.06)' }, border: { display: false }, ticks: { callback: v => formatCompact(v) } }
         }
       })
-    }, fcDatasets.length === 0, 'No active forecasts exist for platforms in this filter. Forecast charts need at least one active trend prediction and matching post engagement.');
+    });
 
-    renderDbStatus(overview.db_totals || (summary && summary.db_totals));
+    renderDbStatus(overview.db_totals || summary.db_totals);
     updateLiveChrome();
     if (window.lucide) lucide.createIcons();
   }
 
-  async function refreshThreats() {
+  async function refreshThreats(shouldFeed) {
     if (state.serverOffline) {
       return probeServerHealth();
     }
     const seq = ++state.requestSeq;
     try {
+      if (shouldFeed) {
+        await ingestLiveFeed({ view: 'threats' });
+      }
+      if (seq !== state.requestSeq) return;
+
       const params = new URLSearchParams({
         platform: state.threatApp,
         type: state.threatCategory
@@ -751,7 +676,6 @@
       const data = await fetchJson('/api/analytics/threats?' + params.toString());
       if (seq !== state.requestSeq) return;
       exitOfflineFreeze();
-      state.lastUpdatedAt = new Date();
       renderThreats(data);
     } catch (err) {
       enterOfflineFreeze();
@@ -762,128 +686,64 @@
   function renderThreats(data) {
     const k = data.kpis || {};
     const mon = data.monitoring || {};
-    const total = Number(k.overall_threats || 0);
 
-    setText('overallThreats', total.toLocaleString());
-
-    const deltaEl = $('threatDeltaText');
-    const counts = k.delta_counts || {};
-    const delta = k.delta_pct;
-    if (deltaEl) {
-      if (total === 0) {
-        deltaEl.textContent = 'No signals match these filters';
-        deltaEl.className = 'mt-2 text-xs text-slate-400';
-      } else if (delta == null) {
-        deltaEl.textContent = `No signals in the prior 30 days (${Number(counts.recent || 0)} in the last 30)`;
-        deltaEl.className = 'mt-2 text-xs text-slate-400';
-      } else if (Number(delta) === 0) {
-        deltaEl.textContent = `No change vs prior 30 days (${Number(counts.recent || 0)} vs ${Number(counts.prior || 0)})`;
-        deltaEl.className = 'mt-2 text-xs text-slate-400';
-      } else {
-        deltaEl.textContent = `${Number(delta) > 0 ? '+' : ''}${Number(delta).toFixed(1)}% vs prior 30 days (${Number(counts.recent || 0)} vs ${Number(counts.prior || 0)})`;
-        deltaEl.className = Number(delta) > 0 ? 'mt-2 text-xs text-rose-300' : 'mt-2 text-xs text-slate-400';
-      }
-      deltaEl.title = 'Signals detected in the last 30 days compared with the 30 days before that (UTC).';
-    }
-
+    setText('overallThreats', Number(k.overall_threats || 0).toLocaleString());
+    const delta = Number(k.delta_pct || 0);
+    setText('threatDeltaText', `${delta >= 0 ? '+' : ''}${delta}% vs prior 30d window`);
     setText('criticalThreats', Number(k.critical_threats || 0).toLocaleString());
     setText('coordinatedThreats', Number(k.coordinated_clusters || 0).toLocaleString());
 
-    const topTime = mon.peak_top_category_time;
-    const topName = mon.highest_threat;
-    const peakThreatEl = $('peakThreatTime');
-    setText('peakThreatTime', !total || !topName
-      ? 'Peak window: no matching signals'
-      : topTime
-        ? `${topName} peak window: ${topTime}`
-        : `Peak window for ${topName}: needs at least 5 signals`);
-    if (peakThreatEl) peakThreatEl.title = 'Busiest two-hour UTC window for the top matching threat category (shown when it has at least 5 signals).';
-    setText('highestThreat', mon.highest_threat || 'No matching signals');
+    setText('peakThreatTime', 'Peak window: ' + (mon.peak_threat_time || 'N/A'));
+    setText('highestThreat', mon.highest_threat || 'N/A');
+    setText('escalatingVector', mon.escalating_vector || 'N/A');
 
-    const vecDetail = mon.escalating_vector_detail;
-    const vecEl = $('escalatingVector');
-    if (vecEl) {
-      if (mon.escalating_vector && vecDetail) {
-        const deltaTxt = vecDetail.delta_pct == null ? 'new vs prior 30d' : `${vecDetail.delta_pct >= 0 ? '+' : ''}${Number(vecDetail.delta_pct).toFixed(1)}% vs prior 30d`;
-        vecEl.textContent = `${mon.escalating_vector} · ${deltaTxt} (${Number(vecDetail.recent || 0)} vs ${Number(vecDetail.prior || 0)} signals)`;
-      } else {
-        vecEl.textContent = 'No threat type is rising versus the prior 30 days';
-      }
-      vecEl.title = 'Threat type with the largest increase in detected signals over the last 30 days compared with the 30 days before.';
-    }
+    const catLabel = state.threatCategory === 'all' ? 'ALL SIGNALS' : state.threatCategory.replace('_', ' ').toUpperCase();
+    const appLabel = state.threatApp === 'all' ? 'ALL APPS' : state.threatApp.toUpperCase();
+    setText('threatFilterBadge', `${catLabel} · ${appLabel}`);
 
-    const evidenceNote = $('threatEvidenceNote');
-    if (evidenceNote) {
-      evidenceNote.textContent = total > 0
-        ? `Evidence hash + at least one indicator present on ${Number(k.evidence_verified_pct || 0).toFixed(1)}% of the ${total.toLocaleString()} matching signals.`
-        : 'No threat signals match these filters, so there is no evidence coverage to report.';
-    }
-
-    const catLabel = state.threatCategory === 'all' ? 'ALL SIGNALS' : state.threatCategory.replace(/_/g, ' ').toUpperCase();
-    const appText = ($('threatApp') && $('threatApp').selectedOptions[0]) ? $('threatApp').selectedOptions[0].textContent : 'All Apps';
-    const catText = ($('threatCategory') && $('threatCategory').selectedOptions[0]) ? $('threatCategory').selectedOptions[0].textContent : 'All Threat Categories';
-    setText('threatFilterBadge', `${catLabel} · ${appText.toUpperCase()}`);
+    const threatAppEl = $('threatApp');
+    const threatCatEl = $('threatCategory');
+    const appText = threatAppEl && threatAppEl.selectedOptions[0] ? threatAppEl.selectedOptions[0].textContent : 'All Apps';
+    const catText = threatCatEl && threatCatEl.selectedOptions[0] ? threatCatEl.selectedOptions[0].textContent : 'All Threat Categories';
     setText('threatHeaderSummary', `${appText} · ${catText}`);
 
-    /* ---------------- category chart ---------------- */
     const cats = data.category_bars || [];
-    showChart('threatMatrix', 'threatMatrixChart', {
+    upsertChart('threatMatrix', 'threatMatrixChart', {
       type: 'bar',
       data: {
         labels: cats.map(c => c.label),
         datasets: [{
           label: 'Signal Count',
           data: cats.map(c => Number(c.count || 0)),
-          highCounts: cats.map(c => Number(c.high_count || 0)),
-          avgConf: cats.map(c => Number(c.avg_conf || 0)),
-          percents: cats.map(c => Number(c.percent || 0)),
-          backgroundColor: cats.map((_, i) => THREAT_CHART_COLORS[i % THREAT_CHART_COLORS.length]),
+          backgroundColor: ['#f43f5e', '#fb923c', '#a78bfa'],
           borderRadius: 8
         }]
       },
       options: chartOptions({
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            callbacks: {
-              label: item => {
-                const i = item.dataIndex;
-                const ds = item.dataset || {};
-                const high = Number((ds.highCounts || [])[i] || 0);
-                const pct = Number((ds.percents || [])[i] || 0);
-                const conf = Number((ds.avgConf || [])[i] || 0);
-                return ` ${Number(item.raw || 0)} signals (${pct.toFixed(1)}% of matching) · ${high} critical/high · avg confidence ${conf.toFixed(1)}%`;
-              }
-            }
-          }
-        },
+        plugins: { legend: { display: false } },
         scales: {
           x: { grid: { display: false }, border: { display: false } },
-          y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,.06)' }, border: { display: false }, ticks: { precision: 0 } }
+          y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,.06)' }, border: { display: false } }
         }
       })
-    }, cats.length === 0, 'No threat signals match the selected platform and threat category.');
+    });
 
-    /* ---------------- region bars ---------------- */
     const regions = data.region_bars || [];
     const audEl = $('threatAudienceBars');
     if (audEl) {
-      audEl.innerHTML = regions.length === 0
-        ? '<p class="text-xs leading-5 text-slate-400">No matching signals to break down by region.</p>'
-        : regions.map(r =>
-            `<div>
-              <div class="mb-1 flex justify-between gap-3 text-xs">
-                <span class="text-slate-300">${escapeHtml(r.region)}</span>
-                <span class="text-right font-semibold text-slate-400">${Number(r.count || 0)} (${Number(r.percent || 0).toFixed(1)}% · ${Number(r.high_count || 0)} high/crit)</span>
-              </div>
-              <div class="h-2 overflow-hidden rounded-full bg-white/5">
-                <div class="h-full rounded-full bg-gradient-to-r from-indigo-400 to-violet-400 transition-all duration-500" style="width:${Number(r.intensity || 0)}%"></div>
-              </div>
-            </div>`
-          ).join('');
+      audEl.innerHTML = regions.map(r =>
+        `<div>
+          <div class="mb-1 flex justify-between text-xs">
+            <span class="text-slate-300">${escapeHtml(r.region)}</span>
+            <span class="font-semibold text-slate-400">${Number(r.count || 0)} (${Number(r.percent || 0).toFixed(1)}%)</span>
+          </div>
+          <div class="h-2 overflow-hidden rounded-full bg-white/5">
+            <div class="h-full rounded-full bg-gradient-to-r from-indigo-400 to-violet-400 transition-all duration-500" style="width:${Number(r.intensity || 0)}%"></div>
+          </div>
+        </div>`
+      ).join('');
     }
 
-    /* ---------------- priority feed ---------------- */
     const feedEl = $('threatFeed');
     if (feedEl) {
       const feed = data.priority_feed || [];
@@ -891,40 +751,37 @@
         ? '<p class="py-4 text-xs text-slate-400">No threat signals match the selected filters.</p>'
         : feed.map(f => {
             const sev = String(f.severity || 'low').toUpperCase();
-            const dotCls = sev === 'CRITICAL' ? 'bg-rose-400' : sev === 'HIGH' ? 'bg-orange-400' : sev === 'MEDIUM' ? 'bg-amber-300' : 'bg-violet-300';
-            const timeLabel = formatRelativeTime(f.detected_at);
-            const desc = truncate(f.description || '', 190);
+            const dotCls = sev === 'CRITICAL' ? 'bg-rose-400' : sev === 'HIGH' ? 'bg-orange-400' : 'bg-amber-300';
+            const isFresh = String(f.id || '').startsWith('randomthreat_');
+            const timeLabel = isFresh ? `LIVE · ${formatRelativeTime(f.detected_at)}` : formatRelativeTime(f.detected_at);
             return `<div class="flex gap-3 py-3">
               <span class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${dotCls}"></span>
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
                   <p class="text-sm font-bold text-white">${escapeHtml(f.title)}</p>
-                  <span class="text-[10px] text-slate-500">${escapeHtml(f.platform_name)} · ${escapeHtml(f.city)} · ${escapeHtml(String(f.status || '').replace(/_/g, ' '))} · ${escapeHtml(timeLabel)}</span>
+                  <span class="text-[10px] text-slate-500">${escapeHtml(f.platform_name)} · ${escapeHtml(f.city)} · ${escapeHtml(f.status)} · ${escapeHtml(timeLabel)}</span>
                   <span class="ml-auto text-[10px] font-bold text-rose-300">${escapeHtml(sev)}</span>
                 </div>
-                <p class="mt-1 text-xs leading-5 text-slate-500" title="${escapeHtml(f.description || '')}">${escapeHtml(desc)}</p>
+                <p class="mt-1 text-xs leading-5 text-slate-500">${escapeHtml(f.description)}</p>
               </div>
             </div>`;
           }).join('');
     }
 
-    /* ---------------- exposure by platform ---------------- */
     const appBarsEl = $('threatAppBars');
     if (appBarsEl) {
       const apps = data.app_bars || [];
-      appBarsEl.innerHTML = apps.length === 0
-        ? '<p class="text-xs leading-5 text-slate-400">No matching signals to attribute to platforms.</p>'
-        : apps.map(a =>
-            `<div>
-              <div class="mb-1 flex justify-between gap-3 text-xs">
-                <span class="text-slate-300">${escapeHtml(a.name)}</span>
-                <span class="text-right text-slate-500">${Number(a.count || 0)} signals (${Number(a.high_count || 0)} high/crit)</span>
-              </div>
-              <div class="h-2 overflow-hidden rounded-full bg-white/5">
-                <div class="h-full rounded-full bg-gradient-to-r from-cyan-400 to-blue-500 transition-all duration-500" style="width:${Number(a.intensity || 0)}%"></div>
-              </div>
-            </div>`
-          ).join('');
+      appBarsEl.innerHTML = apps.map(a =>
+        `<div>
+          <div class="mb-1 flex justify-between text-xs">
+            <span class="text-slate-300">${escapeHtml(a.name)}</span>
+            <span class="text-slate-500">${Number(a.count || 0)} signals (${Number(a.high_count || 0)} high/crit)</span>
+          </div>
+          <div class="h-2 overflow-hidden rounded-full bg-white/5">
+            <div class="h-full rounded-full bg-gradient-to-r from-cyan-400 to-blue-500 transition-all duration-500" style="width:${Number(a.intensity || 0)}%"></div>
+          </div>
+        </div>`
+      ).join('');
     }
 
     renderDbStatus(data.db_totals);
@@ -932,12 +789,12 @@
     if (window.lucide) lucide.createIcons();
   }
 
-  function refreshActiveView() {
+  function refreshActiveView(shouldFeed) {
     if (state.serverOffline) return Promise.resolve();
     if (state.activeView === 'threats') {
-      return refreshThreats();
+      return refreshThreats(shouldFeed);
     }
-    return refreshOverviewAndSummary();
+    return refreshOverviewAndSummary(shouldFeed);
   }
 
   async function probeServerHealth() {
@@ -948,48 +805,66 @@
       }
       if (state.serverOffline) {
         exitOfflineFreeze();
-        await refreshActiveView();
-        setText('liveFeedText', 'Back online · synthetic demo data');
+        await refreshActiveView(false);
+        if (state.lastFeed && state.lastFeed.headline) {
+          setText('liveFeedText', state.lastFeed.headline);
+        } else {
+          setText('liveFeedText', 'Reconnected · Resumed from DB');
+        }
       }
     } catch (_) {
       enterOfflineFreeze();
     }
   }
 
-  function startRefreshLoop() {
-    if (state.refreshTimer) clearInterval(state.refreshTimer);
-    if (state.healthTimer) clearInterval(state.healthTimer);
+  function startLiveStreamLoop() {
+    if (state.liveTimer) clearInterval(state.liveTimer);
+    if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
 
-    state.healthTimer = setInterval(() => {
+    state.heartbeatTimer = setInterval(() => {
       if (!state.dashboardEntered) return;
       if (document.visibilityState === 'hidden') return;
       probeServerHealth().catch(() => { });
-    }, HEALTH_INTERVAL_MS);
+    }, 3500);
 
-    state.refreshTimer = setInterval(() => {
-      if (!state.autoRefresh || !state.dashboardEntered || state.serverOffline) return;
+    state.liveTimer = setInterval(() => {
+      if (!state.liveStreamEnabled || !state.dashboardEntered || state.serverOffline) return;
       if (document.visibilityState === 'hidden') return;
-      refreshActiveView().catch(() => { });
-    }, REFRESH_INTERVAL_MS);
+      refreshActiveView(true).catch(() => { });
+    }, LIVE_INTERVAL_MS);
   }
 
   function bindNavigationAndEntry() {
+    document.body.style.overflow = 'hidden';
     const startBtn = $('startBtn');
     if (startBtn) {
       startBtn.addEventListener('click', () => {
         state.dashboardEntered = true;
         $('entry').classList.add('entry-hide');
-        $('app').classList.add('app-show');
-        setTimeout(() => { $('entry').style.display = 'none'; }, 720);
-        refreshActiveView().catch(() => { });
-        startRefreshLoop();
+        setTimeout(() => {
+          $('entry').style.display = 'none';
+          document.body.style.overflow = '';
+          $('app').classList.add('app-show');
+        }, 260);
+        // Display the exact frozen/last-seen DB state on entry; live loop continues from here
+        refreshActiveView(false).catch(() => { });
+        startLiveStreamLoop();
       });
     }
 
+    window.addEventListener('pageshow', () => {
+      if (!state.dashboardEntered) {
+        document.body.style.overflow = 'hidden';
+        $('entry').style.display = 'grid';
+        $('entry').classList.remove('entry-hide');
+        $('app').classList.remove('app-show');
+      }
+    });
+
     const viewCopy = {
-      overview: ['Worldwide Intelligence', 'Synthetic demo view of platform activity, topics and forecasts.'],
-      apps: ['Individual App Deep-Dives', 'Per-platform metrics and forecasts for the selected audience.'],
-      threats: ['Threat Analysis', 'Synthetic threat signals with platform, category and regional breakdowns.']
+      overview: ['Worldwide Intelligence', 'Database-backed view of platform activity, topics, and forecasts.'],
+      apps: ['Individual App Deep-Dives', 'Platform-specific metrics and forecasts for YouTube, X, Reddit, and Instagram.'],
+      threats: ['Threat Analysis', 'Live threat signal overview from the SQLite database.']
     };
 
     function setThreatMenuOpen(open) {
@@ -1020,10 +895,11 @@
       setThreatMenuOpen(isThreats);
     }
 
-    function activateView(view) {
+    function activateView(view, shouldFeed) {
       applyViewChrome(view);
       saveLocalState();
-      refreshActiveView().catch(console.error);
+      if (!shouldFeed) syncServerState();
+      refreshActiveView(shouldFeed).catch(console.error);
     }
 
     state.applyViewChrome = applyViewChrome;
@@ -1042,10 +918,10 @@
           const panel = $('threatMenuPanel');
           const willOpen = panel ? panel.classList.contains('hidden') : true;
           setThreatMenuOpen(willOpen);
-          if (willOpen) refreshThreats().catch(console.error);
+          if (willOpen) refreshThreats(true).catch(console.error);
           return;
         }
-        activateView(view);
+        activateView(view, true);
       });
     });
 
@@ -1054,9 +930,9 @@
         state.activeApplication = e.target.value;
         saveLocalState();
         if (state.activeView === 'threats') {
-          activateView('overview');
+          activateView('overview', true);
         } else {
-          refreshOverviewAndSummary().catch(console.error);
+          refreshOverviewAndSummary(true).catch(console.error);
         }
       });
     }
@@ -1066,9 +942,9 @@
         state.targetAudienceSegment = e.target.value;
         saveLocalState();
         if (state.activeView === 'threats') {
-          activateView('overview');
+          activateView('overview', true);
         } else {
-          refreshOverviewAndSummary().catch(console.error);
+          refreshOverviewAndSummary(true).catch(console.error);
         }
       });
     }
@@ -1078,9 +954,9 @@
         state.threatApp = e.target.value;
         saveLocalState();
         if (state.activeView !== 'threats') {
-          activateView('threats');
+          activateView('threats', true);
         } else {
-          refreshThreats().catch(console.error);
+          refreshThreats(true).catch(console.error);
         }
       });
     }
@@ -1090,9 +966,9 @@
         state.threatCategory = e.target.value;
         saveLocalState();
         if (state.activeView !== 'threats') {
-          activateView('threats');
+          activateView('threats', true);
         } else {
-          refreshThreats().catch(console.error);
+          refreshThreats(true).catch(console.error);
         }
       });
     }
@@ -1104,7 +980,7 @@
         if ($('threatApp')) $('threatApp').value = 'all';
         if ($('threatCategory')) $('threatCategory').value = 'all';
         saveLocalState();
-        refreshThreats().catch(console.error);
+        refreshThreats(true).catch(console.error);
       });
     }
 
@@ -1116,7 +992,7 @@
         state.activeApplication = target;
         if ($('application')) $('application').value = target;
         saveLocalState();
-        refreshOverviewAndSummary().catch(console.error);
+        refreshOverviewAndSummary(true).catch(console.error);
       });
     }
 
@@ -1126,16 +1002,16 @@
           probeServerHealth().catch(() => { });
           return;
         }
-        refreshActiveView().catch(() => { });
+        refreshActiveView(true).catch(() => { });
       });
     }
 
     if ($('liveStreamToggle')) {
       $('liveStreamToggle').addEventListener('click', () => {
-        state.autoRefresh = !state.autoRefresh;
+        state.liveStreamEnabled = !state.liveStreamEnabled;
         updateLiveChrome();
-        if (state.autoRefresh && !state.serverOffline) {
-          refreshActiveView().catch(() => { });
+        if (state.liveStreamEnabled && !state.serverOffline) {
+          refreshActiveView(true).catch(() => { });
         }
       });
     }
@@ -1147,31 +1023,49 @@
 
   async function init() {
     bindNavigationAndEntry();
-
-    const local = loadLocalState();
-    // Treat localStorage as untrusted input: only accept values that still
-    // exist in this build. Filter values are validated against /api/filters
-    // below when the selects are populated.
-    if (['overview', 'apps', 'threats'].includes(local.activeView)) state.activeView = local.activeView;
-    if (typeof local.activeApplication === 'string') state.activeApplication = local.activeApplication;
-    if (typeof local.targetAudienceSegment === 'string') state.targetAudienceSegment = local.targetAudienceSegment;
-    if (typeof local.threatApp === 'string') state.threatApp = local.threatApp;
-    if (typeof local.threatCategory === 'string') state.threatCategory = local.threatCategory;
-
     try {
-      await loadFilters();
+      const serverState = await fetchJson('/api/state').catch(() => null);
+      const localState = loadLocalState();
+      const restored = serverState || localState || {};
+
+      if (restored.view) state.activeView = restored.view;
+      else if (localState && localState.activeView) state.activeView = localState.activeView;
+
+      if (restored.platform) state.activeApplication = restored.platform;
+      else if (localState && localState.activeApplication) state.activeApplication = localState.activeApplication;
+
+      if (restored.segment) state.targetAudienceSegment = restored.segment;
+      else if (localState && localState.targetAudienceSegment) state.targetAudienceSegment = localState.targetAudienceSegment;
+
+      if (restored.threat_app) state.threatApp = restored.threat_app;
+      else if (localState && localState.threatApp) state.threatApp = localState.threatApp;
+
+      if (restored.threat_category) state.threatCategory = restored.threat_category;
+      else if (localState && localState.threatCategory) state.threatCategory = localState.threatCategory;
+
+      const headline = (restored && restored.last_headline) || (localState && localState.lastHeadline);
+      if (headline) {
+        state.lastFeed = { headline: headline, total_events: 0 };
+        setText('liveFeedText', headline);
+      }
 
       if (typeof state.applyViewChrome === 'function') {
         state.applyViewChrome(state.activeView);
       }
 
-      await refreshActiveView();
+      await loadFilters();
+      await Promise.all([
+        refreshOverviewAndSummary(false),
+        refreshThreats(false)
+      ]);
+      if (typeof state.applyViewChrome === 'function') {
+        state.applyViewChrome(state.activeView);
+      }
       saveLocalState();
       updateLiveChrome();
     } catch (err) {
       console.error('Failed to initialize Social Sync dashboard from API:', err);
       enterOfflineFreeze();
-      startRefreshLoop();
     }
     if (window.lucide) lucide.createIcons();
   }

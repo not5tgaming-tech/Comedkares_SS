@@ -1,0 +1,272 @@
+[
+  {
+    "id": "plt_001",
+    "slug": "instagram",
+    "name": "Instagram",
+    "category": "social",
+    "brand_color": "#E4405F",
+    "is_active": true,
+    "created_at": "2026-04-13T18:48:00.000Z"
+  },
+  {
+    "id": "plt_002",
+    "slug": "tiktok",
+    "name": "TikTok",
+    "category": "video",
+    "brand_color": "#111111",
+    "is_active": true,
+    "created_at": "2026-06-26T04:01:00.000Z"
+  },
+  {
+    "id": "plt_003",
+    "slug": "youtube",
+    "name": "YouTube",
+    "category": "social",
+    "brand_color": "#FF0000",
+    "is_active": true,
+    "created_at": "2026-05-01T16:36:00.000Z"
+  },
+  {
+    "id": "plt_004",
+    "slug": "x",
+    "name": "X",
+    "category": "social",
+    "brand_color": "#222222",
+    "is_active": true,
+    "created_at": "2026-01-31T17:48:00.000Z"
+  },
+  {
+    "id": "plt_005",
+    "slug": "facebook",
+    "name": "Facebook",
+    "category": "social",
+    "brand_color": "#1877F2",
+    "is_active": true,
+    "created_at": "2026-03-23T21:26:00.000Z"
+  },
+  {
+    "id": "plt_006",
+    "slug": "reddit",
+    "name": "Reddit",
+    "category": "forum",
+    "brand_color": "#FF4500",
+    "is_active": true,
+    "created_at": "2026-07-28T10:55:00.000Z"
+  },
+  {
+    "id": "plt_007",
+    "slug": "linkedin",
+    "name": "LinkedIn",
+    "category": "professional",
+    "brand_color": "#0A66C2",
+    "is_active": true,
+    "created_at": "2025-12-12T21:53:00.000Z"
+  },
+  {
+    "id": "plt_008",
+    "slug": "pinterest",
+    "name": "Pinterest",
+    "category": "visual",
+    "brand_color": "#BD081C",
+    "is_active": true,
+    "created_at": "2026-03-22T16:22:00.000Z"
+  },
+  {
+    "id": "plt_009",
+    "slug": "threads",
+    "name": "Threads",
+    "category": "social",
+    "brand_color": "#333333",
+    "is_active": true,
+    "created_at": "2026-01-21T19:30:00.000Z"
+  },
+  {
+    "id": "plt_010",
+    "slug": "twitch",
+    "name": "Twitch",
+    "category": "streaming",
+    "brand_color": "#9146FF",
+    "is_active": true,
+    "created_at": "2026-02-10T22:31:00.000Z"
+  },
+  {
+    "id": "plt_011",
+    "slug": "snapchat",
+    "name": "Snapchat",
+    "category": "social",
+    "brand_color": "#FFFC00",
+    "is_active": true,
+    "created_at": "2025-12-23T19:50:00.000Z"
+  },
+  {
+    "id": "plt_012",
+    "slug": "discord",
+    "name": "Discord",
+    "category": "community",
+    "brand_color": "#5865F2",
+    "is_active": true,
+    "created_at": "2026-04-25T05:17:00.000Z"
+  },
+  {
+    "id": "plt_013",
+    "slug": "telegram",
+    "name": "Telegram",
+    "category": "messaging",
+    "brand_color": "#229ED9",
+    "is_active": true,
+    "created_at": "2026-08-07T10:42:00.000Z"
+  },
+  {
+    "id": "plt_014",
+    "slug": "whatsapp",
+    "name": "WhatsApp",
+    "category": "messaging",
+    "brand_color": "#25D366",
+    "is_active": true,
+    "created_at": "2026-06-13T11:43:00.000Z"
+  },
+  {
+    "id": "plt_015",
+    "slug": "mastodon",
+    "name": "Mastodon",
+    "category": "federated",
+    "brand_color": "#6364FF",
+    "is_active": true,
+    "created_at": "2026-02-26T20:35:00.000Z"
+  },
+  {
+    "id": "plt_016",
+    "slug": "bluesky",
+    "name": "Bluesky",
+    "category": "social",
+    "brand_color": "#1185FE",
+    "is_active": true,
+    "created_at": "2026-01-26T20:33:00.000Z"
+  },
+  {
+    "id": "plt_017",
+    "slug": "tumblr",
+    "name": "Tumblr",
+    "category": "blogging",
+    "brand_color": "#35465C",
+    "is_active": true,
+    "created_at": "2026-05-18T21:54:00.000Z"
+  },
+  {
+    "id": "plt_018",
+    "slug": "medium",
+    "name": "Medium",
+    "category": "publishing",
+    "brand_color": "#000000",
+    "is_active": true,
+    "created_at": "2026-02-21T13:49:00.000Z"
+  },
+  {
+    "id": "plt_019",
+    "slug": "substack",
+    "name": "Substack",
+    "category": "publishing",
+    "brand_color": "#FF6719",
+    "is_active": true,
+    "created_at": "2026-07-22T11:39:00.000Z"
+  },
+  {
+    "id": "plt_020",
+    "slug": "quora",
+    "name": "Quora",
+    "category": "qa",
+    "brand_color": "#B92B27",
+    "is_active": true,
+    "created_at": "2026-05-08T21:35:00.000Z"
+  },
+  {
+    "id": "plt_021",
+    "slug": "hacker-news",
+    "name": "Hacker News",
+    "category": "forum",
+    "brand_color": "#FF6600",
+    "is_active": true,
+    "created_at": "2025-12-24T08:23:00.000Z"
+  },
+  {
+    "id": "plt_022",
+    "slug": "product-hunt",
+    "name": "Product Hunt",
+    "category": "community",
+    "brand_color": "#DA552F",
+    "is_active": true,
+    "created_at": "2026-03-06T01:03:00.000Z"
+  },
+  {
+    "id": "plt_023",
+    "slug": "behance",
+    "name": "Behance",
+    "category": "creative",
+    "brand_color": "#1769FF",
+    "is_active": true,
+    "created_at": "2026-02-17T18:53:00.000Z"
+  },
+  {
+    "id": "plt_024",
+    "slug": "dribbble",
+    "name": "Dribbble",
+    "category": "creative",
+    "brand_color": "#EA4C89",
+    "is_active": true,
+    "created_at": "2026-07-01T23:28:00.000Z"
+  },
+  {
+    "id": "plt_025",
+    "slug": "github",
+    "name": "GitHub",
+    "category": "developer",
+    "brand_color": "#24292F",
+    "is_active": true,
+    "created_at": "2026-01-11T13:59:00.000Z"
+  },
+  {
+    "id": "plt_026",
+    "slug": "stack-overflow",
+    "name": "Stack Overflow",
+    "category": "developer",
+    "brand_color": "#F48024",
+    "is_active": true,
+    "created_at": "2026-05-29T16:49:00.000Z"
+  },
+  {
+    "id": "plt_027",
+    "slug": "google-reviews",
+    "name": "Google Reviews",
+    "category": "reviews",
+    "brand_color": "#4285F4",
+    "is_active": true,
+    "created_at": "2026-04-14T18:29:00.000Z"
+  },
+  {
+    "id": "plt_028",
+    "slug": "trustpilot",
+    "name": "Trustpilot",
+    "category": "reviews",
+    "brand_color": "#00B67A",
+    "is_active": true,
+    "created_at": "2026-08-09T03:20:00.000Z"
+  },
+  {
+    "id": "plt_029",
+    "slug": "yelp",
+    "name": "Yelp",
+    "category": "reviews",
+    "brand_color": "#D32323",
+    "is_active": true,
+    "created_at": "2026-02-22T01:27:00.000Z"
+  },
+  {
+    "id": "plt_030",
+    "slug": "podcasts",
+    "name": "Podcasts",
+    "category": "audio",
+    "brand_color": "#7B2FBE",
+    "is_active": true,
+    "created_at": "2026-02-11T14:48:00.000Z"
+  }
+]
