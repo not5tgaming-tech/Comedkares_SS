@@ -338,17 +338,17 @@
     setText('compareTitle', `${overview.scope_label} · Likes & Shares vs Comments`);
     setText('audienceLabel', `${overview.scope_label} · ${overview.segment_label}`);
 
-    // Doughnut chart
+    // Doughnut chart (weighted by real interaction volume so market share matches Leading Platform & Compare Chart)
     const popRows = overview.popularity_chart || [];
-    const popTotal = popRows.reduce((acc, r) => acc + Number(r.post_count || 0), 0);
+    const popTotalVol = popRows.reduce((acc, r) => acc + Number(r.volume || 0), 0);
     upsertChart('popularity', 'popularityChart', {
       type: 'doughnut',
       data: {
         labels: popRows.map(r => r.label),
         datasets: [{
-          data: popRows.map(r => Number(r.post_count || 0)),
-          interactions: popRows.map(r => Number(r.volume || 0)),
-          totalCount: popTotal,
+          data: popRows.map(r => Number(r.volume || 0)),
+          postCounts: popRows.map(r => Number(r.post_count || 0)),
+          totalVol: popTotalVol,
           backgroundColor: popRows.map((_, i) => CHART_COLORS[i % CHART_COLORS.length]),
           borderWidth: 0,
           hoverOffset: 8
@@ -361,11 +361,11 @@
           tooltip: {
             callbacks: {
               label: item => {
-                const cnt = Number(item.raw || 0);
-                const tot = Number(item.dataset.totalCount || 1);
-                const share = tot > 0 ? ((cnt / tot) * 100).toFixed(1) : '0.0';
-                const inter = Number((item.dataset.interactions || [])[item.dataIndex] || 0);
-                return ` ${item.label}: ${cnt.toLocaleString()} posts (${share}% · ${inter.toLocaleString()} interactions)`;
+                const vol = Number(item.raw || 0);
+                const tot = Number(item.dataset.totalVol || 1);
+                const share = tot > 0 ? ((vol / tot) * 100).toFixed(1) : '0.0';
+                const cnt = Number((item.dataset.postCounts || [])[item.dataIndex] || 0);
+                return ` ${item.label}: ${vol.toLocaleString()} interactions (${share}% · ${cnt.toLocaleString()} ${pluralize(cnt, 'post')})`;
               }
             }
           }
@@ -420,6 +420,22 @@
         ]
       },
       options: chartOptions({
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { boxWidth: 10, padding: 14 } },
+          tooltip: {
+            callbacks: {
+              label: item => ` ${item.dataset.label}: ${Number(item.raw || 0).toLocaleString()}`,
+              afterBody: items => {
+                if (!items || items.length < 2) return '';
+                const amp = Number(items[0].raw || 0);
+                const conv = Number(items[1].raw || 0);
+                const ratio = amp > 0 ? ((conv / amp) * 100).toFixed(1) : '0.0';
+                return `Conversation depth: ${ratio}% replies/amp`;
+              }
+            }
+          }
+        },
         scales: {
           x: { grid: { display: false }, border: { display: false } },
           y: { grid: { color: 'rgba(255,255,255,.06)' }, border: { display: false }, beginAtZero: true, ticks: { callback: v => formatCompact(v) } }
@@ -715,12 +731,26 @@
         datasets: [{
           label: 'Signal Count',
           data: cats.map(c => Number(c.count || 0)),
+          percents: cats.map(c => Number(c.percent || 0)),
+          highCounts: cats.map(c => Number(c.high_count || 0)),
           backgroundColor: ['#f43f5e', '#fb923c', '#a78bfa'],
           borderRadius: 8
         }]
       },
       options: chartOptions({
-        plugins: { legend: { display: false } },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: item => {
+                const cnt = Number(item.raw || 0);
+                const pct = Number((item.dataset.percents || [])[item.dataIndex] || 0).toFixed(1);
+                const hi = Number((item.dataset.highCounts || [])[item.dataIndex] || 0);
+                return ` ${cnt.toLocaleString()} signals (${pct}% · ${hi} high/crit)`;
+              }
+            }
+          }
+        },
         scales: {
           x: { grid: { display: false }, border: { display: false } },
           y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,.06)' }, border: { display: false } }

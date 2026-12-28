@@ -1218,7 +1218,7 @@ namespace SocialSync
                 var rest = new List<Dictionary<string, object>>();
                 for (int i = 1; i < predCandidates.Count; i++) rest.Add(predCandidates[i]);
 
-                // When global, prefer distinct platforms & varied directions (up / stable / down)
+                // Prefer distinct trend names/topics, distinct platforms (when global), and varied directions
                 while (predRows.Count < 3 && rest.Count > 0)
                 {
                     int pickedIdx = -1;
@@ -1226,17 +1226,32 @@ namespace SocialSync
                     for (int i = 0; i < rest.Count; i++)
                     {
                         string slug = Convert.ToString(rest[i]["platform_slug"]);
+                        string tName = Convert.ToString(rest[i]["trend_name"]);
+                        string tTopic = Convert.ToString(rest[i]["topic"]);
                         string dirVal = Convert.ToString(rest[i]["direction"]);
+                        bool newName = !predRows.Exists(x => string.Equals(Convert.ToString(x["trend_name"]), tName, StringComparison.OrdinalIgnoreCase));
+                        bool newTopic = !predRows.Exists(x => string.Equals(Convert.ToString(x["topic"]), tTopic, StringComparison.OrdinalIgnoreCase));
                         bool newPlat = !isGlobal || !predRows.Exists(x => string.Equals(Convert.ToString(x["platform_slug"]), slug, StringComparison.OrdinalIgnoreCase));
                         bool newDir = !predRows.Exists(x => string.Equals(Convert.ToString(x["direction"]), dirVal, StringComparison.OrdinalIgnoreCase));
-                        if (newPlat && newDir) candidates.Add(i);
+                        if (newName && newTopic && newPlat && newDir) candidates.Add(i);
                     }
-                    if (candidates.Count == 0 && isGlobal)
+                    if (candidates.Count == 0)
                     {
                         for (int i = 0; i < rest.Count; i++)
                         {
                             string slug = Convert.ToString(rest[i]["platform_slug"]);
-                            if (!predRows.Exists(x => string.Equals(Convert.ToString(x["platform_slug"]), slug, StringComparison.OrdinalIgnoreCase)))
+                            string tName = Convert.ToString(rest[i]["trend_name"]);
+                            bool newName = !predRows.Exists(x => string.Equals(Convert.ToString(x["trend_name"]), tName, StringComparison.OrdinalIgnoreCase));
+                            bool newPlat = !isGlobal || !predRows.Exists(x => string.Equals(Convert.ToString(x["platform_slug"]), slug, StringComparison.OrdinalIgnoreCase));
+                            if (newName && newPlat) candidates.Add(i);
+                        }
+                    }
+                    if (candidates.Count == 0)
+                    {
+                        for (int i = 0; i < rest.Count; i++)
+                        {
+                            string tName = Convert.ToString(rest[i]["trend_name"]);
+                            if (!predRows.Exists(x => string.Equals(Convert.ToString(x["trend_name"]), tName, StringComparison.OrdinalIgnoreCase)))
                                 candidates.Add(i);
                         }
                     }
@@ -1252,7 +1267,7 @@ namespace SocialSync
                 var platPreds = _db.Query(@"
                     SELECT pr.id, pr.prediction_type, pr.predicted_value, pr.confidence, pr.direction,
                            pr.horizon_days, pr.model_version, pr.target_date, pr.explanation,
-                           tr.name AS trend_name, tr.topic, tr.volume, tr.growth_percent,
+                           tr.name AS trend_name, tr.topic, tr.volume, tr.growth_percent, tr.sentiment_score,
                            p.name AS platform_name, p.slug AS platform_slug, l.city, l.region
                     FROM predictions pr
                     JOIN trends tr ON tr.id = pr.trend_id
@@ -1264,7 +1279,9 @@ namespace SocialSync
                 foreach (var pp in platPreds)
                 {
                     if (predRows.Count >= 3) break;
-                    if (!predRows.Exists(x => Convert.ToString(x["id"]) == Convert.ToString(pp["id"])))
+                    string ppName = Convert.ToString(pp["trend_name"]);
+                    if (!predRows.Exists(x => Convert.ToString(x["id"]) == Convert.ToString(pp["id"]) ||
+                                              string.Equals(Convert.ToString(x["trend_name"]), ppName, StringComparison.OrdinalIgnoreCase)))
                         predRows.Add(pp);
                 }
             }
@@ -1277,7 +1294,7 @@ namespace SocialSync
                 var segPreds = _db.Query(@"
                     SELECT pr.id, pr.prediction_type, pr.predicted_value, pr.confidence, pr.direction,
                            pr.horizon_days, pr.model_version, pr.target_date, pr.explanation,
-                           tr.name AS trend_name, tr.topic, tr.volume, tr.growth_percent,
+                           tr.name AS trend_name, tr.topic, tr.volume, tr.growth_percent, tr.sentiment_score,
                            p.name AS platform_name, p.slug AS platform_slug, l.city, l.region
                     FROM predictions pr
                     JOIN trends tr ON tr.id = pr.trend_id
@@ -1479,7 +1496,7 @@ namespace SocialSync
                 double platInter = platIntRow != null ? Convert.ToDouble(platIntRow["inter"] ?? 0.0) : 0.0;
                 double conf = Convert.ToDouble(pr["confidence"] ?? 0.75);
                 double growthPct = Convert.ToDouble(pr["growth_percent"] ?? 25.0);
-                double sentScore = Convert.ToDouble(pr["sentiment_score"] ?? 0.25);
+                double sentScore = pr.ContainsKey("sentiment_score") && pr["sentiment_score"] != null ? Convert.ToDouble(pr["sentiment_score"]) : 0.25;
                 string dir = Convert.ToString(pr["direction"]);
 
                 int seedHash = Math.Abs((prId + "|" + prSlug + "|" + prTopic).GetHashCode());
@@ -1787,21 +1804,39 @@ namespace SocialSync
                 ar["intensity"] = Math.Min(100, (int)Math.Round(c * 100.0 / maxApp));
             }
 
-            var feedRows = _db.Query(@"
-                SELECT * FROM (
-                    SELECT th.id, th.type, th.title, th.description, th.severity, th.status, th.confidence,
-                           th.detected_at, th.evidence_hash, p.name AS platform_name, p.slug AS platform_slug,
-                           l.city, l.region
-                    FROM threats th
-                    JOIN platforms p ON p.id = th.platform_id
-                    JOIN locations l ON l.id = th.location_id " + whereSql + @"
-                    ORDER BY CASE th.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC,
-                             th.detected_at DESC
-                    LIMIT 12
-                )
-                ORDER BY CASE severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC,
-                         detected_at DESC
-                LIMIT 6", args.ToArray());
+            // Combine top 2 freshly ingested live signals + top 4 highest-severity signals without duplicates
+            var liveFeedRows = _db.Query(@"
+                SELECT th.id, th.type, th.title, th.description, th.severity, th.status, th.confidence,
+                       th.detected_at, th.evidence_hash, p.name AS platform_name, p.slug AS platform_slug,
+                       l.city, l.region
+                FROM threats th
+                JOIN platforms p ON p.id = th.platform_id
+                JOIN locations l ON l.id = th.location_id " +
+                (whereSql.Length > 0 ? whereSql + " AND th.id LIKE 'randomthreat_%'" : "WHERE th.id LIKE 'randomthreat_%'") + @"
+                ORDER BY th.detected_at DESC,
+                         CASE th.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC
+                LIMIT 2", args.ToArray());
+
+            var sevFeedRows = _db.Query(@"
+                SELECT th.id, th.type, th.title, th.description, th.severity, th.status, th.confidence,
+                       th.detected_at, th.evidence_hash, p.name AS platform_name, p.slug AS platform_slug,
+                       l.city, l.region
+                FROM threats th
+                JOIN platforms p ON p.id = th.platform_id
+                JOIN locations l ON l.id = th.location_id " + whereSql + @"
+                ORDER BY CASE th.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC,
+                         th.detected_at DESC
+                LIMIT 8", args.ToArray());
+
+            var feedRows = new List<Dictionary<string, object>>();
+            foreach (var lr in liveFeedRows) feedRows.Add(lr);
+            foreach (var sr in sevFeedRows)
+            {
+                if (feedRows.Count >= 6) break;
+                string sid = Convert.ToString(sr["id"]);
+                if (!feedRows.Exists(x => Convert.ToString(x["id"]) == sid))
+                    feedRows.Add(sr);
+            }
 
             var peakHourRow = _db.QuerySingle(@"
                 SELECT CAST(strftime('%H', th.detected_at) AS INTEGER) AS hr, COUNT(*) AS cnt
