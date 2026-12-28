@@ -1,0 +1,72 @@
+[
+    {
+        "dataset":  "social-sync-synthetic",
+        "seed":  26152,
+        "generated_at":  "2026-12-04T09:44:47Z",
+        "database":  "PostgreSQL 14+",
+        "window":  {
+                       "starts_at":  "2025-12-04T00:00:00Z",
+                       "ends_at":  "2026-12-04T09:44:47Z"
+                   },
+        "totals":  {
+                       "platforms":  30,
+                       "locations":  80,
+                       "trends":  80,
+                       "predictions":  80,
+                       "posts":  800,
+                       "threats":  500
+                   },
+        "files":  [
+                      {
+                          "name":  "platforms.json",
+                          "records":  30,
+                          "sha256":  "e72d0358d96a6e4eea7ad140405c142654faded2cccd953056465f4b4d5496eb"
+                      },
+                      {
+                          "name":  "locations.json",
+                          "records":  80,
+                          "sha256":  "75b1f1ad8ff0e8a3a2066962a1aae2ea139799041fccea60eb66c5d86a8c789b"
+                      },
+                      {
+                          "name":  "trends.json",
+                          "records":  80,
+                          "sha256":  "4cf0eb64df7b96cf08e2d2bf886c3e48a0c1acd70aab6548e0bca436241022d6"
+                      },
+                      {
+                          "name":  "predictions.json",
+                          "records":  80,
+                          "sha256":  "096bdbcd565f04de03a7cc37425407ce4961fb2f80d70edc60e005098f764ca8"
+                      },
+                      {
+                          "name":  "posts_part1.json",
+                          "records":  200,
+                          "sha256":  "4522160d781b924061f8f76f02a129465154319207c0ba773b561cd1f5b54a38"
+                      },
+                      {
+                          "name":  "posts_part2.json",
+                          "records":  200,
+                          "sha256":  "8e6d477b915456f2ee2598abe5e68dfdab1b07695cb4e6513f5f53bd7366a0ab"
+                      },
+                      {
+                          "name":  "posts_part3.json",
+                          "records":  200,
+                          "sha256":  "a5307957f0daa0f2f9aaf99b7b91f12a916853521888a594edb15cd1bcd8b576"
+                      },
+                      {
+                          "name":  "posts_part4.json",
+                          "records":  200,
+                          "sha256":  "808adb3d3d72d9e3c94180916a9ddb34361c4243ef92bb2b6f53dab10f388867"
+                      },
+                      {
+                          "name":  "threats_part1.json",
+                          "records":  250,
+                          "sha256":  "2ef596966cce56d7b18599bde9f850427812a17599575a29050873dda5c2f81a"
+                      },
+                      {
+                          "name":  "threats_part2.json",
+                          "records":  250,
+                          "sha256":  "df9df13943cc0793b9dc0812d39674a8b58af0b4f849e54d544b75968a3227a3"
+                      }
+                  ]
+    }
+]

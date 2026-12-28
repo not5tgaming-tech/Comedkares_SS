@@ -1,0 +1,18 @@
+{
+  "name": "social-sync-fixed",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Social Sync — read-only, deterministic synthetic demo dashboard (social listening + threat analysis).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build:css": "tailwindcss -i ./src/input.css -o ./static/assets/app.css --minify",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}
