@@ -316,12 +316,15 @@
 
     // Doughnut chart
     const popRows = overview.popularity_chart || [];
+    const popTotal = popRows.reduce((acc, r) => acc + Number(r.post_count || 0), 0);
     upsertChart('popularity', 'popularityChart', {
       type: 'doughnut',
       data: {
         labels: popRows.map(r => r.label),
         datasets: [{
           data: popRows.map(r => Number(r.post_count || 0)),
+          interactions: popRows.map(r => Number(r.volume || 0)),
+          totalCount: popTotal,
           backgroundColor: popRows.map((_, i) => CHART_COLORS[i % CHART_COLORS.length]),
           borderWidth: 0,
           hoverOffset: 8
@@ -331,7 +334,17 @@
         cutout: '68%',
         plugins: {
           legend: { position: 'bottom', labels: { boxWidth: 10, padding: 14 } },
-          tooltip: { callbacks: { label: item => ` ${item.label}: ${Number(item.raw).toLocaleString()} posts` } }
+          tooltip: {
+            callbacks: {
+              label: item => {
+                const cnt = Number(item.raw || 0);
+                const tot = Number(item.dataset.totalCount || 1);
+                const share = tot > 0 ? ((cnt / tot) * 100).toFixed(1) : '0.0';
+                const inter = Number((item.dataset.interactions || [])[item.dataIndex] || 0);
+                return ` ${item.label}: ${cnt.toLocaleString()} posts (${share}% · ${inter.toLocaleString()} interactions)`;
+              }
+            }
+          }
         }
       })
     });
@@ -345,6 +358,7 @@
         datasets: [{
           label: 'Posts',
           data: catRows.map(r => Number(r.post_count || 0)),
+          growths: catRows.map(r => Number(r.avg_growth || 0)),
           backgroundColor: catRows.map((_, i) => CHART_COLORS[i % CHART_COLORS.length]),
           borderRadius: 8,
           borderSkipped: false
@@ -353,7 +367,15 @@
       options: chartOptions({
         plugins: {
           legend: { display: false },
-          tooltip: { callbacks: { label: item => ` ${Number(item.raw).toLocaleString()} posts` } }
+          tooltip: {
+            callbacks: {
+              label: item => {
+                const g = Number((item.dataset.growths || [])[item.dataIndex] || 0);
+                const gTxt = g !== 0 ? ` · ${g >= 0 ? '+' : ''}${g.toFixed(1)}% avg momentum` : '';
+                return ` ${Number(item.raw).toLocaleString()} posts${gTxt}`;
+              }
+            }
+          }
         },
         scales: {
           x: { grid: { display: false }, border: { display: false } },
@@ -545,19 +567,53 @@
       type: 'line',
       data: {
         labels: fc.labels || [],
-        datasets: (fc.datasets || []).map((ds, idx) => ({
-          label: ds.label,
-          data: ds.data,
-          borderColor: ds.color || CHART_COLORS[idx % CHART_COLORS.length],
-          backgroundColor: idx === 0 ? 'rgba(129,140,248,.12)' : 'transparent',
-          fill: idx === 0,
-          tension: 0.42,
-          pointRadius: 3
-        }))
+        datasets: (fc.datasets || []).map((ds, idx) => {
+          const color = ds.color || CHART_COLORS[idx % CHART_COLORS.length];
+          return {
+            label: ds.label,
+            data: ds.data,
+            baseline: Number(ds.baseline || (ds.data && ds.data[0]) || 0),
+            confidence: Number(ds.confidence || 0),
+            direction: ds.direction || 'stable',
+            borderColor: color,
+            backgroundColor: idx === 0 ? 'rgba(129,140,248,.13)' : idx === 1 ? 'rgba(34,211,238,.06)' : 'transparent',
+            fill: idx < 2,
+            borderWidth: 2.5,
+            cubicInterpolationMode: 'monotone',
+            tension: 0.42,
+            segment: {
+              borderDash: ctx => (ctx.p0DataIndex >= 1 ? [6, 4] : undefined)
+            },
+            pointRadius: ctx => (ctx.dataIndex === 0 ? 5 : ctx.dataIndex === (fc.labels || []).length - 1 ? 4 : 2.5),
+            pointHoverRadius: 6,
+            pointBackgroundColor: color,
+            pointBorderColor: '#0f172a',
+            pointBorderWidth: 1.5
+          };
+        })
       },
       options: chartOptions({
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { boxWidth: 10, padding: 14 } },
+          tooltip: {
+            callbacks: {
+              label: item => {
+                const val = Number(item.raw || 0);
+                const base = Number(item.dataset.baseline || val || 1);
+                const conf = Number(item.dataset.confidence || 0);
+                if (item.dataIndex === 0) {
+                  return ` ${item.dataset.label}: ${val.toLocaleString()} current interactions`;
+                }
+                const pct = base > 0 ? (((val - base) / base) * 100).toFixed(1) : '0.0';
+                const sign = Number(pct) >= 0 ? '+' : '';
+                return ` ${item.dataset.label}: ${val.toLocaleString()} (${sign}${pct}% vs Now · ${conf.toFixed(0)}% conf)`;
+              }
+            }
+          }
+        },
         scales: {
-          x: { grid: { display: false }, border: { display: false } },
+          x: { grid: { color: 'rgba(255,255,255,.03)' }, border: { display: false } },
           y: { grid: { color: 'rgba(255,255,255,.06)' }, border: { display: false }, ticks: { callback: v => formatCompact(v) } }
         }
       })

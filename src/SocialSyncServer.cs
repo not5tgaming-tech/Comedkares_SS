@@ -1184,18 +1184,19 @@ namespace SocialSync
                 ORDER BY RANDOM()
                 LIMIT 1", postArgs.ToArray());
 
-            // Predictions Panel matching (platform, segment): newest live forecast first, followed by dynamic peers
+            // Predictions Panel matching (platform, segment): prioritize core platforms globally & newest live forecast first
             var predCandidates = _db.Query(@"
                 SELECT pr.id, pr.prediction_type, pr.predicted_value, pr.confidence, pr.direction,
                        pr.horizon_days, pr.model_version, pr.generated_at, pr.target_date, pr.explanation,
-                       tr.name AS trend_name, tr.topic, tr.volume, tr.growth_percent,
+                       tr.name AS trend_name, tr.topic, tr.volume, tr.growth_percent, tr.sentiment_score,
                        p.name AS platform_name, p.slug AS platform_slug, l.city, l.region
                 FROM predictions pr
                 JOIN trends tr ON tr.id = pr.trend_id
                 JOIN platforms p ON p.id = pr.platform_id
                 JOIN locations l ON l.id = pr.location_id " + trendWhere + @"
-                ORDER BY CASE WHEN pr.id LIKE 'randomprediction_%' THEN 0 ELSE 1 END, pr.generated_at DESC, pr.confidence DESC
-                LIMIT 8", trendArgs.ToArray());
+                ORDER BY " + (isGlobal ? "CASE WHEN p.slug IN ('youtube','x','reddit','instagram') THEN 0 ELSE 1 END, " : "") + @"
+                         CASE WHEN pr.id LIKE 'randomprediction_%' THEN 0 ELSE 1 END, pr.generated_at DESC, pr.confidence DESC
+                LIMIT 16", trendArgs.ToArray());
 
             var predRows = new List<Dictionary<string, object>>();
             if (predCandidates.Count > 0)
@@ -1204,11 +1205,30 @@ namespace SocialSync
                 var rng = new Random(Guid.NewGuid().GetHashCode());
                 var rest = new List<Dictionary<string, object>>();
                 for (int i = 1; i < predCandidates.Count; i++) rest.Add(predCandidates[i]);
+
+                // When global, try to pick distinct platforms first for clean side-by-side comparison
                 while (predRows.Count < 3 && rest.Count > 0)
                 {
-                    int idx = rng.Next(rest.Count);
-                    predRows.Add(rest[idx]);
-                    rest.RemoveAt(idx);
+                    int pickedIdx = -1;
+                    if (isGlobal)
+                    {
+                        var distinctPlatIndices = new List<int>();
+                        for (int i = 0; i < rest.Count; i++)
+                        {
+                            string slug = Convert.ToString(rest[i]["platform_slug"]);
+                            if (!predRows.Exists(x => string.Equals(Convert.ToString(x["platform_slug"]), slug, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                distinctPlatIndices.Add(i);
+                            }
+                        }
+                        if (distinctPlatIndices.Count > 0)
+                        {
+                            pickedIdx = distinctPlatIndices[rng.Next(distinctPlatIndices.Count)];
+                        }
+                    }
+                    if (pickedIdx < 0) pickedIdx = rng.Next(rest.Count);
+                    predRows.Add(rest[pickedIdx]);
+                    rest.RemoveAt(pickedIdx);
                 }
             }
 
@@ -1393,8 +1413,9 @@ namespace SocialSync
                 card["advice"] = adviceList;
             }
 
-            // Forecast Chart series scaled to real platform/topic post interactions (matching 5K-6K interaction scale)
-            var horizonLabels = new[] { "7d", "14d", "30d", "60d", "90d" };
+            // Forecast Chart series: 10-point non-linear lifecycle curves anchored to real DB post interactions
+            var horizonLabels = new[] { "Now", "3d", "7d", "14d", "21d", "30d", "45d", "60d", "75d", "90d" };
+            var daySteps = new[] { 0.0, 3.0, 7.0, 14.0, 21.0, 30.0, 45.0, 60.0, 75.0, 90.0 };
             var forecastDatasets = new List<Dictionary<string, object>>();
             var palette = new[] { "#818cf8", "#22d3ee", "#f472b6" };
             for (int i = 0; i < predRows.Count && i < 3; i++)
@@ -1402,6 +1423,7 @@ namespace SocialSync
                 var pr = predRows[i];
                 string prSlug = Convert.ToString(pr["platform_slug"]);
                 string prTopic = Convert.ToString(pr["topic"]);
+                string prId = Convert.ToString(pr["id"]);
 
                 var topicIntRow = _db.QuerySingle(@"
                     SELECT COALESCE(SUM(ps.likes + ps.comments + ps.shares), 0) AS inter
@@ -1421,25 +1443,57 @@ namespace SocialSync
                 double platInter = platIntRow != null ? Convert.ToDouble(platIntRow["inter"] ?? 0.0) : 0.0;
                 double conf = Convert.ToDouble(pr["confidence"] ?? 0.75);
                 double growthPct = Convert.ToDouble(pr["growth_percent"] ?? 25.0);
+                double sentScore = Convert.ToDouble(pr["sentiment_score"] ?? 0.25);
                 string dir = Convert.ToString(pr["direction"]);
 
-                double baseVal = topicInter >= 200.0
-                    ? topicInter
-                    : (platInter >= 200.0 ? Math.Round(platInter * (0.28 + conf * 0.25), 0) : 1800.0);
-                if (platInter > 0 && baseVal > platInter * 1.15) baseVal = Math.Round(platInter * 0.85, 0);
-                if (baseVal < 350.0) baseVal = Math.Round(850.0 + conf * 1200.0, 0);
+                int seedHash = Math.Abs((prId + "|" + prSlug + "|" + prTopic).GetHashCode());
 
-                double slope = dir == "up"
-                    ? Math.Min(0.24, Math.Max(0.06, (growthPct / 900.0) + conf * 0.09))
-                    : dir == "down"
-                        ? -Math.Min(0.11, Math.Max(0.03, (1.0 - conf) * 0.16 + 0.03))
-                        : (0.015 + conf * 0.025);
+                double baseVal = topicInter >= 250.0
+                    ? topicInter
+                    : (platInter >= 250.0 ? Math.Round(platInter * (0.30 + conf * 0.22), 0) : 1450.0);
+                if (platInter > 0 && baseVal > platInter * 1.15) baseVal = Math.Round(platInter * 0.85, 0);
+                if (baseVal < 450.0) baseVal = Math.Round(950.0 + (seedHash % 900) + conf * 650.0, 0);
+
                 var pts = new List<double>();
-                for (int h = 0; h < horizonLabels.Length; h++)
+                for (int h = 0; h < daySteps.Length; h++)
                 {
-                    double curve = h == 0 ? 1.0 : (1.0 + slope * Math.Pow(h, 1.08));
-                    pts.Add(Math.Round(Math.Max(50.0, baseVal * curve), 0));
+                    double tNorm = daySteps[h] / 90.0;
+                    double multiplier = 1.0;
+
+                    if (h > 0)
+                    {
+                        if (dir == "up")
+                        {
+                            double maxLift = Math.Min(0.85, Math.Max(0.28, (growthPct / 380.0) + conf * 0.34 + Math.Max(0.0, sentScore) * 0.14));
+                            double steepness = 5.4 + (seedHash % 20) * 0.12;
+                            double midPoint = 0.30 + (seedHash % 16) * 0.014;
+                            double s0 = 1.0 / (1.0 + Math.Exp(-steepness * (0.0 - midPoint)));
+                            double s1 = 1.0 / (1.0 + Math.Exp(-steepness * (1.0 - midPoint)));
+                            double sT = 1.0 / (1.0 + Math.Exp(-steepness * (tNorm - midPoint)));
+                            double normS = (sT - s0) / Math.Max(0.0001, (s1 - s0));
+                            double ripple = (0.036 + (1.0 - conf) * 0.024) * Math.Sin(tNorm * Math.PI * (3.0 + (seedHash % 3)) + (seedHash % 7)) * Math.Sin(tNorm * Math.PI);
+                            multiplier = 1.0 + maxLift * normS + ripple;
+                        }
+                        else if (dir == "down")
+                        {
+                            double maxDrop = Math.Min(0.42, Math.Max(0.16, (1.0 - conf) * 0.35 + 0.18));
+                            double decay = (1.0 - Math.Exp(-3.1 * tNorm)) / (1.0 - Math.Exp(-3.1));
+                            double ripple = 0.045 * Math.Sin(tNorm * Math.PI * 3.5 + (seedHash % 5)) * Math.Sin(tNorm * Math.PI);
+                            multiplier = 1.0 - maxDrop * decay + ripple;
+                        }
+                        else
+                        {
+                            double drift = ((seedHash % 11) - 4) * 0.011;
+                            double wave = (0.048 + (seedHash % 4) * 0.012) * Math.Sin(tNorm * Math.PI * 4.0 + (seedHash % 6));
+                            multiplier = 1.0 + drift * tNorm + wave * Math.Min(1.0, tNorm * 4.5);
+                        }
+                    }
+
+                    pts.Add(Math.Round(Math.Max(120.0, baseVal * multiplier), 0));
                 }
+
+                double endVal = pts[pts.Count - 1];
+                double deltaPct = baseVal > 0 ? Math.Round(((endVal - baseVal) / baseVal) * 100.0, 1) : 0.0;
                 string dsLabel = isGlobal
                     ? string.Format("{0} ({1})", pr["trend_name"], pr["platform_name"])
                     : Convert.ToString(pr["trend_name"]);
@@ -1447,6 +1501,8 @@ namespace SocialSync
                 {
                     { "label", dsLabel },
                     { "data", pts },
+                    { "baseline", Math.Round(baseVal, 0) },
+                    { "delta_pct", deltaPct },
                     { "color", palette[i] },
                     { "direction", dir },
                     { "confidence", Math.Round(conf * 100.0, 1) }

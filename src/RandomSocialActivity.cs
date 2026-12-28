@@ -28,6 +28,30 @@ namespace SocialSync
 
         private static readonly string[] CoreSlugs = new[] { "youtube", "x", "reddit", "instagram" };
 
+        private static readonly Dictionary<string, string[]> TopicSubTrends = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "AI assistants", new[] { "AI assistants", "local AI copilots", "agentic workflows", "voice AI tools" } },
+            { "open source", new[] { "open source", "open-weight models", "self-hosted dev tools", "OSS benchmarks" } },
+            { "privacy tools", new[] { "privacy tools", "encrypted messaging", "on-device privacy", "ad-free browsers" } },
+            { "climate tech", new[] { "climate tech", "grid storage", "carbon accounting", "clean heat" } },
+            { "creator economy", new[] { "creator economy", "micro-creator memberships", "short-form monetization", "creator storefronts" } },
+            { "streaming culture", new[] { "streaming culture", "co-streaming formats", "live watch parties", "podcast video clips" } },
+            { "indie games", new[] { "indie games", "cozy roguelikes", "solo dev showcases", "demo fest hits" } },
+            { "travel planning", new[] { "travel planning", "off-peak itineraries", "rail pass routes", "slow travel guides" } },
+            { "plant-based food", new[] { "plant-based food", "high-protein plant meals", "fermented dairy", "whole-food swaps" } },
+            { "coffee trends", new[] { "coffee trends", "cold foam brews", "single-origin espresso", "matcha-espresso blends" } },
+            { "urban gardening", new[] { "urban gardening", "balcony hydroponics", "compact herb kits", "native pollinators" } },
+            { "sustainable packaging", new[] { "sustainable packaging", "refillable pouches", "compostable mailers", "plastic-free shipping" } },
+            { "live commerce", new[] { "live commerce", "shoppable livestreams", "flash drop streams", "creator Q&A shopping" } },
+            { "smart home", new[] { "smart home", "Matter sensors", "energy-saving thermostats", "ambient lighting" } },
+            { "circular fashion", new[] { "circular fashion", "archive resale", "repair workshops", "rental capsules" } },
+            { "electric mobility", new[] { "electric mobility", "commuter e-bikes", "fast-charging corridors", "compact city EVs" } },
+            { "digital wellness", new[] { "digital wellness", "screen-time detox", "focus mode habits", "minimalist phones" } },
+            { "wearable health", new[] { "wearable health", "sleep & recovery scores", "smart ring telemetry", "HRV readiness tracking" } },
+            { "personal finance", new[] { "personal finance", "high-yield cash buckets", "automated budgeting", "index DCA strategies" } },
+            { "remote work", new[] { "remote work", "async team rituals", "coworking passes", "ergonomic desk setups" } }
+        };
+
         private static readonly string[] Brands = new[]
         {
             "Northstar Labs", "Morrow & Finch", "Brightside Market", "Orbit Mobile",
@@ -205,7 +229,7 @@ namespace SocialSync
                     string now = NextTimestamp(seq++);
 
                     string trendId = "randomtrend_" + Guid.NewGuid().ToString("N");
-                    string trendName = (random.Next(3) == 0) ? (brand + " " + topic) : topic;
+                    string trendName = BuildRealisticTrendName(random, topic);
                     int volume = random.Next(12000, 235000);
                     double growth = Math.Round(random.NextDouble() * 260.0 + 18.0, 2);
                     double sentScore = Math.Round(random.NextDouble() * 1.4 - 0.35, 3);
@@ -226,7 +250,7 @@ namespace SocialSync
                     double factor = direction == "up" ? (1.0 + growth / 100.0) : direction == "down" ? 0.86 : 1.05;
                     double predVal = Math.Round(Math.Max(150.0, volume * factor * (0.35 + random.NextDouble() * 0.45)), 2);
 
-                    string explanation = BuildPredictionExplanation(topic, platName, locCity, locRegion, direction, growth, predType, segment);
+                    string explanation = BuildPredictionExplanation(random, topic, platName, locCity, locRegion, direction, growth, predType, segment);
 
                     db.ExecuteNonQuery(@"INSERT INTO predictions
                         (id,trend_id,platform_id,location_id,prediction_type,predicted_value,confidence,direction,horizon_days,model_version,generated_at,target_date,explanation)
@@ -365,11 +389,21 @@ namespace SocialSync
             {
                 return targetPlatform;
             }
-            if (random.NextDouble() < 0.85 && corePlatforms.Count > 0)
+            if (corePlatforms.Count > 0)
             {
                 return corePlatforms[random.Next(corePlatforms.Count)];
             }
             return allPlatforms[random.Next(allPlatforms.Count)];
+        }
+
+        private static string BuildRealisticTrendName(Random random, string topic)
+        {
+            string[] variants;
+            if (TopicSubTrends.TryGetValue(topic, out variants) && variants.Length > 0)
+            {
+                return variants[random.Next(variants.Length)];
+            }
+            return topic;
         }
 
         private static Dictionary<string, object> FindMatchingTrend(
@@ -498,6 +532,7 @@ namespace SocialSync
         }
 
         private static string BuildPredictionExplanation(
+            Random random,
             string topic,
             string platformName,
             string city,
@@ -507,24 +542,46 @@ namespace SocialSync
             string predType,
             string segment)
         {
-            string audienceHint = string.Equals(segment, "creator", StringComparison.OrdinalIgnoreCase) ? "creator-led discussions"
-                : string.Equals(segment, "branding", StringComparison.OrdinalIgnoreCase) ? "brand sentiment & packaging debates"
-                : string.Equals(segment, "startups", StringComparison.OrdinalIgnoreCase) ? "developer & founder adoption"
-                : string.Equals(segment, "students", StringComparison.OrdinalIgnoreCase) ? "campus & early-career interest"
-                : "cross-audience engagement";
+            string audienceHint = string.Equals(segment, "creator", StringComparison.OrdinalIgnoreCase) ? "creator-led tutorials and short-form breakdowns"
+                : string.Equals(segment, "branding", StringComparison.OrdinalIgnoreCase) ? "brand positioning and product reviews"
+                : string.Equals(segment, "startups", StringComparison.OrdinalIgnoreCase) ? "founder launches and early-adopter threads"
+                : string.Equals(segment, "students", StringComparison.OrdinalIgnoreCase) ? "campus communities and study workflows"
+                : "cross-community sharing and comment threads";
+
+            double replyLift = Math.Round(1.2 + random.NextDouble() * 1.9, 1);
+            double saveShareBoost = Math.Round(14.0 + random.NextDouble() * 28.0, 0);
 
             if (direction == "up")
             {
-                return string.Format("Live {0} feed in {1} ({2}) detects +{3:0.0}% velocity in {4} driven by {5}.",
-                    platformName, city, region, growth, topic, audienceHint);
+                string[] upTemplates = new[]
+                {
+                    "Reply velocity is {0}x baseline on {1} in {2}, with {3}% higher share rate around {4} via {5}.",
+                    "Sustained sentiment lift (+{6:0.0}% momentum) on {1} ({7}) indicates {4} is entering an expansion phase across {5}.",
+                    "Cross-thread mentions of {4} on {1} ({2}) accelerated over the past 24h, led by {5}."
+                };
+                return string.Format(upTemplates[random.Next(upTemplates.Length)],
+                    replyLift, platformName, city, saveShareBoost, topic, audienceHint, growth, region);
             }
             if (direction == "down")
             {
-                return string.Format("Live {0} telemetry from {1} shows {2} ({3}) cooling after recent peaks; pivot messaging toward {4}.",
-                    platformName, region, topic, predType.Replace("_", " "), audienceHint);
+                string[] downTemplates = new[]
+                {
+                    "Post saturation on {1} ({7}) is tapering {4} engagement after recent highs; shift creative angles toward {5}.",
+                    "{4} ({8}) is moderating from peak velocity on {1} in {2}; focus on high-retention follow-ups for {5}.",
+                    "Share-to-like ratio for {4} on {1} softened by {3}% this cycle, signaling a normal post-spike cool-down."
+                };
+                return string.Format(downTemplates[random.Next(downTemplates.Length)],
+                    replyLift, platformName, city, saveShareBoost, topic, audienceHint, growth, region, predType.Replace("_", " "));
             }
-            return string.Format("Steady live cadence on {0} ({1}) for {2}; {3} signals consistent baseline retention.",
-                platformName, city, topic, audienceHint);
+
+            string[] stableTemplates = new[]
+            {
+                "Consistent daily discussion cadence on {1} ({2}) keeps {4} anchored with steady retention among {5}.",
+                "Balanced sentiment and predictable {0}x comment depth on {1} point to durable baseline demand for {4}.",
+                "Low volatility across {7} threads on {1} suggests {4} will hold current interaction levels over this horizon."
+            };
+            return string.Format(stableTemplates[random.Next(stableTemplates.Length)],
+                replyLift, platformName, city, saveShareBoost, topic, audienceHint, growth, region);
         }
 
         private static string ComputeSha256(string input)
