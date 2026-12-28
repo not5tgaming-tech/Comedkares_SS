@@ -18,11 +18,14 @@
     threatApp: 'all',
     threatCategory: 'all',
     liveStreamEnabled: true,
-    sessionEventsFed: 0,
+    serverOffline: false,
+    frozenAt: null,
     requestSeq: 0,
     liveTimer: null,
+    heartbeatTimer: null,
     dashboardEntered: false,
     lastFeed: null,
+    lastDbTotals: null,
     charts: {}
   };
 
@@ -132,7 +135,6 @@
         targetAudienceSegment: state.targetAudienceSegment,
         threatApp: state.threatApp,
         threatCategory: state.threatCategory,
-        sessionEventsFed: state.sessionEventsFed,
         lastHeadline: state.lastFeed && state.lastFeed.headline ? state.lastFeed.headline : ''
       }));
     } catch (_) { }
@@ -148,6 +150,7 @@
   }
 
   function syncServerState() {
+    if (state.serverOffline) return;
     const params = new URLSearchParams({
       view: state.activeView,
       platform: state.activeApplication,
@@ -158,15 +161,56 @@
     fetchJson('/api/state?' + params.toString(), { method: 'POST' }).catch(() => { });
   }
 
+  function renderDbStatus(totals) {
+    if (totals) state.lastDbTotals = totals;
+    const t = state.lastDbTotals;
+    if (!t) return;
+    const posts = Number(t.posts || 0).toLocaleString();
+    const trends = Number(t.trends || 0).toLocaleString();
+    const threats = Number(t.threats || 0).toLocaleString();
+    setText('dataFreshnessText', `${posts} posts · ${trends} trends · ${threats} threats`);
+  }
+
+  function enterOfflineFreeze() {
+    if (!state.serverOffline) {
+      state.serverOffline = true;
+      state.frozenAt = new Date();
+    }
+    updateLiveChrome();
+  }
+
+  function exitOfflineFreeze() {
+    if (!state.serverOffline) return;
+    state.serverOffline = false;
+    state.frozenAt = null;
+    updateLiveChrome();
+  }
+
   function updateLiveChrome(feedInfo) {
     if (feedInfo) {
       state.lastFeed = feedInfo;
-      state.sessionEventsFed += Number(feedInfo.total_events || 0);
       setText('liveFeedText', feedInfo.headline || `+${feedInfo.total_events || 0} live events`);
       flashBadge($('liveFeedBadge'));
       saveLocalState();
     }
+
     const dot = $('liveDot');
+    const bar = $('dbStatusBar');
+    const feedBtn = $('liveFeedNow');
+
+    if (state.serverOffline) {
+      if (dot) dot.className = 'h-2 w-2 rounded-full bg-amber-400';
+      if (bar) bar.className = 'h-full w-full rounded-full bg-amber-400 transition-all duration-300';
+      if (feedBtn) feedBtn.classList.add('opacity-50', 'cursor-not-allowed');
+      const frozenClock = formatLiveClock(state.frozenAt || new Date());
+      setText('liveStatus', `Server Offline · Frozen (${frozenClock})`);
+      setText('liveFeedText', `Counts frozen at ${frozenClock}`);
+      return;
+    }
+
+    if (bar) bar.className = 'h-full w-full rounded-full bg-gradient-to-r from-indigo-400 to-violet-400 transition-all duration-300';
+    if (feedBtn) feedBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+
     if (dot) {
       dot.className = state.liveStreamEnabled
         ? 'h-2 w-2 animate-pulse rounded-full bg-emerald-400'
@@ -213,24 +257,33 @@
   }
 
   async function refreshOverviewAndSummary(shouldFeed) {
-    const seq = ++state.requestSeq;
-    if (shouldFeed) {
-      await ingestLiveFeed({ view: state.activeView });
+    if (state.serverOffline) {
+      return probeServerHealth();
     }
-    if (seq !== state.requestSeq) return;
+    const seq = ++state.requestSeq;
+    try {
+      if (shouldFeed) {
+        await ingestLiveFeed({ view: state.activeView });
+      }
+      if (seq !== state.requestSeq) return;
 
-    const params = new URLSearchParams({
-      platform: state.activeApplication,
-      segment: state.targetAudienceSegment
-    });
+      const params = new URLSearchParams({
+        platform: state.activeApplication,
+        segment: state.targetAudienceSegment
+      });
 
-    const [overview, summary] = await Promise.all([
-      fetchJson('/api/analytics/overview?' + params.toString()),
-      fetchJson('/api/summary?' + params.toString())
-    ]);
+      const [overview, summary] = await Promise.all([
+        fetchJson('/api/analytics/overview?' + params.toString()),
+        fetchJson('/api/summary?' + params.toString())
+      ]);
 
-    if (seq !== state.requestSeq) return;
-    renderOverview(overview, summary);
+      if (seq !== state.requestSeq) return;
+      exitOfflineFreeze();
+      renderOverview(overview, summary);
+    } catch (err) {
+      enterOfflineFreeze();
+      throw err;
+    }
   }
 
   function renderOverview(overview, summary) {
@@ -510,26 +563,34 @@
       })
     });
 
-    const sessionSuffix = state.sessionEventsFed > 0 ? ` (+${state.sessionEventsFed} live)` : '';
-    setText('dataFreshnessText', `${Number(sk.total_posts || 0).toLocaleString()} posts · ${Number(sk.total_threats || 0).toLocaleString()} threats${sessionSuffix}`);
+    renderDbStatus(overview.db_totals || summary.db_totals);
     updateLiveChrome();
     if (window.lucide) lucide.createIcons();
   }
 
   async function refreshThreats(shouldFeed) {
-    const seq = ++state.requestSeq;
-    if (shouldFeed) {
-      await ingestLiveFeed({ view: 'threats' });
+    if (state.serverOffline) {
+      return probeServerHealth();
     }
-    if (seq !== state.requestSeq) return;
+    const seq = ++state.requestSeq;
+    try {
+      if (shouldFeed) {
+        await ingestLiveFeed({ view: 'threats' });
+      }
+      if (seq !== state.requestSeq) return;
 
-    const params = new URLSearchParams({
-      platform: state.threatApp,
-      type: state.threatCategory
-    });
-    const data = await fetchJson('/api/analytics/threats?' + params.toString());
-    if (seq !== state.requestSeq) return;
-    renderThreats(data);
+      const params = new URLSearchParams({
+        platform: state.threatApp,
+        type: state.threatCategory
+      });
+      const data = await fetchJson('/api/analytics/threats?' + params.toString());
+      if (seq !== state.requestSeq) return;
+      exitOfflineFreeze();
+      renderThreats(data);
+    } catch (err) {
+      enterOfflineFreeze();
+      throw err;
+    }
   }
 
   function renderThreats(data) {
@@ -633,23 +694,53 @@
       ).join('');
     }
 
+    renderDbStatus(data.db_totals);
     updateLiveChrome();
     if (window.lucide) lucide.createIcons();
   }
 
   function refreshActiveView(shouldFeed) {
+    if (state.serverOffline) return Promise.resolve();
     if (state.activeView === 'threats') {
       return refreshThreats(shouldFeed);
     }
     return refreshOverviewAndSummary(shouldFeed);
   }
 
+  async function probeServerHealth() {
+    try {
+      const health = await fetchJson('/api/health');
+      if (health && health.counts) {
+        renderDbStatus(health.counts);
+      }
+      if (state.serverOffline) {
+        exitOfflineFreeze();
+        await refreshActiveView(false);
+        if (state.lastFeed && state.lastFeed.headline) {
+          setText('liveFeedText', state.lastFeed.headline);
+        } else {
+          setText('liveFeedText', 'Reconnected · Resumed from DB');
+        }
+      }
+    } catch (_) {
+      enterOfflineFreeze();
+    }
+  }
+
   function startLiveStreamLoop() {
     if (state.liveTimer) clearInterval(state.liveTimer);
-    state.liveTimer = setInterval(() => {
-      if (!state.liveStreamEnabled || !state.dashboardEntered) return;
+    if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
+
+    state.heartbeatTimer = setInterval(() => {
+      if (!state.dashboardEntered) return;
       if (document.visibilityState === 'hidden') return;
-      refreshActiveView(true).catch(console.error);
+      probeServerHealth().catch(() => { });
+    }, 3500);
+
+    state.liveTimer = setInterval(() => {
+      if (!state.liveStreamEnabled || !state.dashboardEntered || state.serverOffline) return;
+      if (document.visibilityState === 'hidden') return;
+      refreshActiveView(true).catch(() => { });
     }, LIVE_INTERVAL_MS);
   }
 
@@ -661,7 +752,8 @@
         $('entry').classList.add('entry-hide');
         $('app').classList.add('app-show');
         setTimeout(() => { $('entry').style.display = 'none'; }, 720);
-        refreshActiveView(true).catch(console.error);
+        // Display the exact frozen/last-seen DB state on entry; live loop continues from here
+        refreshActiveView(false).catch(() => { });
         startLiveStreamLoop();
       });
     }
@@ -810,7 +902,11 @@
 
     if ($('liveFeedNow')) {
       $('liveFeedNow').addEventListener('click', () => {
-        refreshActiveView(true).catch(console.error);
+        if (state.serverOffline) {
+          probeServerHealth().catch(() => { });
+          return;
+        }
+        refreshActiveView(true).catch(() => { });
       });
     }
 
@@ -818,8 +914,8 @@
       $('liveStreamToggle').addEventListener('click', () => {
         state.liveStreamEnabled = !state.liveStreamEnabled;
         updateLiveChrome();
-        if (state.liveStreamEnabled) {
-          refreshActiveView(true).catch(console.error);
+        if (state.liveStreamEnabled && !state.serverOffline) {
+          refreshActiveView(true).catch(() => { });
         }
       });
     }
@@ -832,30 +928,24 @@
   async function init() {
     bindNavigationAndEntry();
     try {
-      const [serverState] = await Promise.all([
-        fetchJson('/api/state').catch(() => null)
-      ]);
+      const serverState = await fetchJson('/api/state').catch(() => null);
       const localState = loadLocalState();
       const restored = serverState || localState || {};
 
-      if (localState && localState.activeView) state.activeView = localState.activeView;
-      else if (restored.view) state.activeView = restored.view;
+      if (restored.view) state.activeView = restored.view;
+      else if (localState && localState.activeView) state.activeView = localState.activeView;
 
-      if (localState && localState.activeApplication) state.activeApplication = localState.activeApplication;
-      else if (restored.platform) state.activeApplication = restored.platform;
+      if (restored.platform) state.activeApplication = restored.platform;
+      else if (localState && localState.activeApplication) state.activeApplication = localState.activeApplication;
 
-      if (localState && localState.targetAudienceSegment) state.targetAudienceSegment = localState.targetAudienceSegment;
-      else if (restored.segment) state.targetAudienceSegment = restored.segment;
+      if (restored.segment) state.targetAudienceSegment = restored.segment;
+      else if (localState && localState.targetAudienceSegment) state.targetAudienceSegment = localState.targetAudienceSegment;
 
-      if (localState && localState.threatApp) state.threatApp = localState.threatApp;
-      else if (restored.threat_app) state.threatApp = restored.threat_app;
+      if (restored.threat_app) state.threatApp = restored.threat_app;
+      else if (localState && localState.threatApp) state.threatApp = localState.threatApp;
 
-      if (localState && localState.threatCategory) state.threatCategory = localState.threatCategory;
-      else if (restored.threat_category) state.threatCategory = restored.threat_category;
-
-      if (localState && Number(localState.sessionEventsFed) > 0) {
-        state.sessionEventsFed = Number(localState.sessionEventsFed);
-      }
+      if (restored.threat_category) state.threatCategory = restored.threat_category;
+      else if (localState && localState.threatCategory) state.threatCategory = localState.threatCategory;
 
       const headline = (restored && restored.last_headline) || (localState && localState.lastHeadline);
       if (headline) {
@@ -872,11 +962,14 @@
         refreshOverviewAndSummary(false),
         refreshThreats(false)
       ]);
+      if (typeof state.applyViewChrome === 'function') {
+        state.applyViewChrome(state.activeView);
+      }
       saveLocalState();
       updateLiveChrome();
     } catch (err) {
       console.error('Failed to initialize Social Sync dashboard from API:', err);
-      setText('liveStatus', 'API Error');
+      enterOfflineFreeze();
     }
     if (window.lucide) lucide.createIcons();
   }

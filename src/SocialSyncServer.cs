@@ -17,6 +17,7 @@ namespace SocialSync
         private static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         private static SqliteDb _db;
         private static string _staticDir;
+        private static int _initialPageServed;
 
         private static readonly Dictionary<string, string[]> SegmentTopics = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
@@ -135,6 +136,10 @@ namespace SocialSync
                 {
                     e.Cancel = true;
                     stopEvent.Set();
+                };
+                AppDomain.CurrentDomain.ProcessExit += (s, e) =>
+                {
+                    try { _db.Execute("PRAGMA wal_checkpoint(TRUNCATE);"); } catch { }
                 };
 
                 ThreadPool.QueueUserWorkItem(_ =>
@@ -256,12 +261,15 @@ namespace SocialSync
                             if (method == "GET" && (path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)))
                             {
                                 res.Headers["Cache-Control"] = "no-store";
-                                var st = ReadLastSeenState();
-                                string v = Convert.ToString(st["view"]);
-                                string p = v == "threats" ? Convert.ToString(st["threat_app"]) : Convert.ToString(st["platform"]);
-                                string seg = Convert.ToString(st["segment"]);
-                                string tt = Convert.ToString(st["threat_category"]);
-                                RandomSocialActivity.Generate(_db, p, seg, v, tt);
+                                if (Interlocked.Exchange(ref _initialPageServed, 1) == 1)
+                                {
+                                    var st = ReadLastSeenState();
+                                    string v = Convert.ToString(st["view"]);
+                                    string p = v == "threats" ? Convert.ToString(st["threat_app"]) : Convert.ToString(st["platform"]);
+                                    string seg = Convert.ToString(st["segment"]);
+                                    string tt = Convert.ToString(st["threat_category"]);
+                                    RandomSocialActivity.Generate(_db, p, seg, v, tt);
+                                }
                             }
                             ServeStatic(path, res);
                         }
@@ -606,6 +614,19 @@ namespace SocialSync
             return RandomSocialActivity.Generate(_db, platform, segment, view, threatType);
         }
 
+        private static Dictionary<string, object> GetDatabaseTotals()
+        {
+            return new Dictionary<string, object>
+            {
+                { "platforms", Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM platforms")["c"]) },
+                { "locations", Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM locations")["c"]) },
+                { "trends", Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM trends")["c"]) },
+                { "predictions", Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM predictions")["c"]) },
+                { "posts", Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM posts")["c"]) },
+                { "threats", Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM threats")["c"]) }
+            };
+        }
+
         private static Dictionary<string, object> GetHealth()
         {
             return new Dictionary<string, object>
@@ -613,16 +634,7 @@ namespace SocialSync
                 { "status", "ok" },
                 { "database", "sqlite" },
                 { "timestamp", DateTime.UtcNow.ToString("o") },
-                { "counts", new Dictionary<string, object>
-                    {
-                        { "platforms", Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM platforms")["c"]) },
-                        { "locations", Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM locations")["c"]) },
-                        { "trends", Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM trends")["c"]) },
-                        { "predictions", Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM predictions")["c"]) },
-                        { "posts", Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM posts")["c"]) },
-                        { "threats", Convert.ToInt64(_db.QuerySingle("SELECT COUNT(*) c FROM threats")["c"]) }
-                    }
-                }
+                { "counts", GetDatabaseTotals() }
             };
         }
 
@@ -869,6 +881,7 @@ namespace SocialSync
 
             return new Dictionary<string, object>
             {
+                { "db_totals", GetDatabaseTotals() },
                 { "kpis", new Dictionary<string, object>
                     {
                         { "total_posts", postStats["total_posts"] ?? 0L },
@@ -1315,7 +1328,7 @@ namespace SocialSync
                 var boomRow = _db.QuerySingle(@"
                     SELECT t.name, ROUND(t.growth_percent, 1) AS growth_percent
                     FROM trends t
-                    JOIN platforms p ON p.id = t.platform_id " + trWhere + @"
+                    JOIN platforms p ON p.id = t.platform_id " + trWhere + @" AND t.growth_percent > 0
                     ORDER BY CASE WHEN t.id LIKE 'randomtrend_%' THEN 0 ELSE 1 END, t.last_seen_at DESC, t.growth_percent DESC
                     LIMIT 1", trArgs.ToArray());
 
@@ -1326,7 +1339,7 @@ namespace SocialSync
                         FROM trends t
                         JOIN platforms p ON p.id = t.platform_id
                         WHERE p.slug = ?
-                        ORDER BY t.growth_percent DESC
+                        ORDER BY CASE WHEN t.growth_percent > 0 THEN 0 ELSE 1 END, t.growth_percent DESC
                         LIMIT 1", slug);
                 }
 
@@ -1380,28 +1393,52 @@ namespace SocialSync
                 card["advice"] = adviceList;
             }
 
-            // Forecast Chart series
+            // Forecast Chart series scaled to real platform/topic post interactions (matching 5K-6K interaction scale)
             var horizonLabels = new[] { "7d", "14d", "30d", "60d", "90d" };
             var forecastDatasets = new List<Dictionary<string, object>>();
             var palette = new[] { "#818cf8", "#22d3ee", "#f472b6" };
             for (int i = 0; i < predRows.Count && i < 3; i++)
             {
                 var pr = predRows[i];
-                double baseVal = Math.Round(Convert.ToDouble(pr["predicted_value"]), 1);
-                if (baseVal < 10) baseVal = 100.0;
-                string dir = Convert.ToString(pr["direction"]);
-                double growthPct = Convert.ToDouble(pr["growth_percent"] ?? 25.0);
+                string prSlug = Convert.ToString(pr["platform_slug"]);
+                string prTopic = Convert.ToString(pr["topic"]);
+
+                var topicIntRow = _db.QuerySingle(@"
+                    SELECT COALESCE(SUM(ps.likes + ps.comments + ps.shares), 0) AS inter
+                    FROM posts ps
+                    JOIN platforms p ON p.id = ps.platform_id
+                    LEFT JOIN trends tr ON tr.id = ps.trend_id
+                    WHERE p.slug = ? AND (ps.text LIKE ? OR COALESCE(tr.topic, '') = ?)",
+                    prSlug, "%" + prTopic + "%", prTopic);
+
+                var platIntRow = _db.QuerySingle(@"
+                    SELECT COALESCE(SUM(ps.likes + ps.comments + ps.shares), 0) AS inter
+                    FROM posts ps
+                    JOIN platforms p ON p.id = ps.platform_id
+                    WHERE p.slug = ?", prSlug);
+
+                double topicInter = topicIntRow != null ? Convert.ToDouble(topicIntRow["inter"] ?? 0.0) : 0.0;
+                double platInter = platIntRow != null ? Convert.ToDouble(platIntRow["inter"] ?? 0.0) : 0.0;
                 double conf = Convert.ToDouble(pr["confidence"] ?? 0.75);
+                double growthPct = Convert.ToDouble(pr["growth_percent"] ?? 25.0);
+                string dir = Convert.ToString(pr["direction"]);
+
+                double baseVal = topicInter >= 200.0
+                    ? topicInter
+                    : (platInter >= 200.0 ? Math.Round(platInter * (0.28 + conf * 0.25), 0) : 1800.0);
+                if (platInter > 0 && baseVal > platInter * 1.15) baseVal = Math.Round(platInter * 0.85, 0);
+                if (baseVal < 350.0) baseVal = Math.Round(850.0 + conf * 1200.0, 0);
+
                 double slope = dir == "up"
-                    ? Math.Min(0.32, Math.Max(0.08, (growthPct / 600.0) + conf * 0.12))
+                    ? Math.Min(0.24, Math.Max(0.06, (growthPct / 900.0) + conf * 0.09))
                     : dir == "down"
-                        ? -Math.Min(0.14, Math.Max(0.04, (1.0 - conf) * 0.22 + 0.04))
-                        : (0.02 + conf * 0.03);
+                        ? -Math.Min(0.11, Math.Max(0.03, (1.0 - conf) * 0.16 + 0.03))
+                        : (0.015 + conf * 0.025);
                 var pts = new List<double>();
                 for (int h = 0; h < horizonLabels.Length; h++)
                 {
-                    double curve = h == 0 ? 1.0 : (1.0 + slope * Math.Pow(h, 1.12));
-                    pts.Add(Math.Round(Math.Max(1.0, baseVal * curve), 1));
+                    double curve = h == 0 ? 1.0 : (1.0 + slope * Math.Pow(h, 1.08));
+                    pts.Add(Math.Round(Math.Max(50.0, baseVal * curve), 0));
                 }
                 string dsLabel = isGlobal
                     ? string.Format("{0} ({1})", pr["trend_name"], pr["platform_name"])
@@ -1421,6 +1458,7 @@ namespace SocialSync
 
             return new Dictionary<string, object>
             {
+                { "db_totals", GetDatabaseTotals() },
                 { "scope", isGlobal ? "global" : platform },
                 { "scope_label", isGlobal ? "Worldwide Social Media" : Convert.ToString(selectedPlatform["name"]) },
                 { "segment", segment },
@@ -1734,6 +1772,7 @@ namespace SocialSync
 
             return new Dictionary<string, object>
             {
+                { "db_totals", GetDatabaseTotals() },
                 { "kpis", new Dictionary<string, object>
                     {
                         { "overall_threats", total },

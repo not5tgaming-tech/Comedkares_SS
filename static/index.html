@@ -105,7 +105,7 @@
             <select id="audience" class="mt-3 w-full cursor-pointer rounded-xl border border-white/10 bg-slate-900 px-3 py-2.5 text-sm font-semibold text-slate-200 outline-none focus:border-violet-400"></select>
           </div>
         </div>
-        <div class="mt-5 hidden rounded-2xl border border-indigo-400/20 bg-indigo-500/10 p-4 lg:block"><p class="text-xs font-bold text-indigo-200">Database status</p><p id="dataFreshnessText" class="mt-1 text-sm text-slate-400">Connecting to database…</p><div class="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-800"><div class="h-full w-[88%] rounded-full bg-gradient-to-r from-indigo-400 to-violet-400"></div></div></div>
+        <div class="mt-5 hidden rounded-2xl border border-indigo-400/20 bg-indigo-500/10 p-4 lg:block"><p class="text-xs font-bold text-indigo-200">Database status</p><p id="dataFreshnessText" class="mt-1 text-sm text-slate-400">Connecting to database…</p><div class="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-800"><div id="dbStatusBar" class="h-full w-full rounded-full bg-gradient-to-r from-indigo-400 to-violet-400 transition-all duration-300"></div></div></div>
       </aside>
       <div class="flex-1 p-5 sm:p-8 lg:p-10">
         <header class="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
@@ -211,7 +211,7 @@
           <div id="appCards" class="grid gap-5 md:grid-cols-2"></div>
           <div class="glass glow-border mt-5 rounded-2xl p-5">
             <h3 class="font-bold text-white">Predictive Trend Forecasting Engine</h3>
-            <p class="mt-1 text-xs text-slate-400">Projected momentum across priority topics</p>
+            <p class="mt-1 text-xs text-slate-400">Projected post interactions across priority topics</p>
             <canvas id="forecastChart" class="mt-4"></canvas>
           </div>
         </div>
